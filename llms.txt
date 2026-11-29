@@ -19,6 +19,7 @@ The tool runs locally in a Lean project. The reader supports LaTeX, PDFs and pub
 - Per declaration it gives its name, kind and module, what it uses and what uses it (`edges`), how many declarations it rests on (`depends_on`) and how many rest on it (`depended_on_by`): [its fields](https://github.com/cgarryZA/MachineChecked/blob/main/docs/DATA_MODEL.md).
 - An edge says that Lean's term for one declaration mentions another. The map is not evidence about the paper.
 - A paper's page on machinechecked.org links each audit's map document beside the link that opens its Map view.
+- A map may name the libraries it builds on whose maps are published: its outside part (`machinechecked/atlas-outside@1`, the file the map's `outside` names) lists them under `neighbours`, each with where its map is and the commit the project was built against. A paper's page links the map opened with them, and https://machinechecked.org/maps/ lists registered maps that name one another, when there are any. Each map is its own audit's: nothing is counted across them.
 
 ## Try it
 

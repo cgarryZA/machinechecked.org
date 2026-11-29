@@ -1,0 +1,41 @@
+{
+ "author": "B. Author",
+ "created": "2026-11-29T13:13:43+00:00",
+ "data": "data/index.json",
+ "formalisation": {
+  "commit": "dc99e4f6bd83ad64c9faa807c9f33f0a3a917aed",
+  "repository": "example/toy-base",
+  "repository_private": false,
+  "toolchain": "leanprover/lean4:v4.32.0"
+ },
+ "issues": null,
+ "map": {
+  "data": "data/atlas.json",
+  "declarations": 7,
+  "dependencies": 7,
+  "layout": "atlas-layout@3",
+  "release": "r-a1794554fca9",
+  "text": "data/atlas-text.json"
+ },
+ "papers": [
+  {
+   "id": null,
+   "key": "B",
+   "paper_version": {
+    "checked": false,
+    "id": "https://paper.example/toy-base.pdf",
+    "kind": "published",
+    "label": "Published version",
+    "revision": null
+   },
+   "revision": "dc99e4f6bd83ad64c9faa807c9f33f0a3a917aed",
+   "title": "A Toy Base Library",
+   "url": "https://paper.example/toy-base.pdf",
+   "version": null
+  }
+ ],
+ "release": "r-a1794554fca9",
+ "schema": "machinechecked/audit@1",
+ "site_url": null,
+ "tool": "machinechecked"
+}

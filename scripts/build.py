@@ -455,8 +455,14 @@ def build(out: Path, reader: Path, snapshot: Path) -> None:
     # Each paper page's data, in the reader's standard format, beside the page (written first:
     # it replaces the page's directory); a page per version of a paper whose audits pin several.
     for p in ps:
+        label_audits(p, snap["audits"].get(p["id"], {}))
+    # The maps that name one another: each neighbour whose map is a registered audit's gets that
+    # map's release, before the pages' data is written; and a page listing each set of related
+    # maps, written only when the registry has one.
+    import atlasmap
+    sets = atlasmap.annotate(ps)
+    for p in ps:
         audits = snap["audits"].get(p["id"], {})
-        label_audits(p, audits)
         if len(pinned_versions(audits)) > 1 or own_version(p, snap["found"].get(p["id"]), audits):
             p["versions_shown"] = write_versions(out, p, snap["found"].get(p["id"]),
                                                  snap["found_versions"].get(p["id"], {}), audits,
@@ -465,6 +471,12 @@ def build(out: Path, reader: Path, snapshot: Path) -> None:
             write_paper(out, p, snap["found"].get(p["id"]), page_audits(audits, None, None),
                         stars=snap["stars"])
     papers.write(out, ps, (out / "read" / "index.html").read_text(encoding="utf-8"))
+    if sets:
+        (out / "maps").mkdir(parents=True, exist_ok=True)
+        (out / "maps" / "index.html").write_text(papers.page(
+            "Maps of related formalisations — MachineChecked",
+            "Formalisations whose maps name one another, each opened with what it builds on.",
+            atlasmap.collection(sets), f"{ORIGIN}/maps/", depth=1), encoding="utf-8")
     urls = pages(out)
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -505,7 +517,14 @@ def provenance(out: Path, ps: list[dict], package: str) -> dict:
                                                      if a.get("semantic") else {}),
                                                   **({"map": {k: a["map"][k] for k in
                                                               ("state", "declarations",
-                                                               "dependencies") if k in a["map"]}}
+                                                               "dependencies") if k in a["map"]}
+                                                      | ({"outside": {
+                                                          "state": a["map"]["outside"]["state"],
+                                                          "neighbours": [
+                                                              n["library"] for n in
+                                                              a["map"]["outside"].get(
+                                                                  "neighbours") or []]}}
+                                                         if a["map"].get("outside") else {})}
                                                      if a.get("map") else {})}
                                                  for a in f["audits"]]}
                                      if f.get("audits") else {})}

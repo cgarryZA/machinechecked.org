@@ -255,6 +255,50 @@ async function serveMapAudits(pg, { fail = false } = {}) {
 const readerOf = (name) => `${mappedOrigin}/read/?audit=${encodeURIComponent(`${MAP_HOST}${name}/`)}`;
 const mapCode = (urls) => urls.filter((u) => /\/MapView-[\w-]+\.(js|css)$/.test(u));
 
+// A paper whose audit's map names a library it builds on (#74), and that library's own paper and
+// audit, from tests/fixtures/library-audit/ (see tests/test_library_maps.py). Built by the site's
+// own code and served at the root of their own origin; the audits are served at their addresses
+// by the browser check, the base library's from `base/` (another revision than the toy paper was
+// built against) unless a check chooses `base-built/` or none.
+const libFixtures = path.join(fixtures, "library-audit");
+const LADDER_HOST = "https://audit.example/toy-ladder/", BASE_HOST = "https://audit.example/toy-base/";
+const library_site = fs.mkdtempSync(path.join(os.tmpdir(), "mc-site-libraries-"));
+const libraryBuild = spawnSync(process.env.PYTHON || "python3", ["-c", `
+import sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[2]); sys.path.insert(0, sys.argv[3])
+import test_library_maps as t
+t.browser_site(Path(sys.argv[1]), Path(sys.argv[4]), Path(tempfile.mkdtemp()))
+`, library_site, path.join(here, "..", "scripts"), here, path.join(site, "read")], { encoding: "utf8" });
+if (libraryBuild.status !== 0) throw new Error(libraryBuild.stderr);
+const libraryServer = http.createServer((req, res) => {
+  let p = path.join(library_site, decodeURIComponent(req.url.split("?")[0]));
+  if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, "index.html");
+  if (!p.startsWith(library_site) || !fs.existsSync(p)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" });
+  fs.createReadStream(p).pipe(res);
+}).listen(0);
+const libraryOrigin = `http://127.0.0.1:${libraryServer.address().port}`;
+const libJson = (...rel) => JSON.parse(fs.readFileSync(path.join(libFixtures, ...rel)));
+
+// Serves the two audits at their addresses, recording each request; `base` is the fixture served
+// at the base library's address (null: every request to it fails).
+async function serveLibraryAudits(pg, { base = "base" } = {}) {
+  const seen = [];
+  await pg.route("https://paper.example/**", (r) => r.fulfill({ path: path.join(libFixtures, "ladder", "data", "papers", "T.pdf"), contentType: "application/pdf" }));
+  await pg.route("https://audit.example/**", (r) => {
+    const url = r.request().url();
+    seen.push(url);
+    const [root, rel] = url.startsWith(LADDER_HOST) ? ["ladder", url.slice(LADDER_HOST.length)]
+      : url.startsWith(BASE_HOST) && base ? [base, url.slice(BASE_HOST.length)] : [null, null];
+    const p = root && path.join(libFixtures, root, rel);
+    if (!p || !p.startsWith(path.join(libFixtures, root) + path.sep) || !fs.existsSync(p)) return r.fulfill({ status: 404 });
+    return r.fulfill({ path: p, contentType: types[path.extname(p)] || "application/octet-stream",
+      headers: { "access-control-allow-origin": "*" } });
+  });
+  return seen;
+}
+
 // The paper pages, from the data written beside each.
 const pages = fs.readdirSync(path.join(site, "papers"), { withFileTypes: true })
   .filter((d) => d.isDirectory() && fs.existsSync(path.join(site, "papers", d.name, "data", "index.json")))
@@ -790,6 +834,124 @@ await check("without WebGL the Map view is its table", async (pg) => {
   await pg.locator(".map-card").waitFor();
 });
 
+// A map with what it builds on (#74): opened from the paper's page by the reader's `with=`, the
+// neighbour's map fetched from its own host only then, each map attributed, maps of different
+// revisions said to be so, and the page standing when a document fails to load.
+const builtOn = () => libJson("base-built", "audit.json").formalisation.commit;
+const later = () => libJson("base", "audit.json");
+async function openLibraries(pg) {
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+  await pg.getByRole("button", { name: "Libraries", exact: true }).click();
+  return pg.locator("#pop-libraries");
+}
+
+await check("a paper's page names what its map builds on and fetches none of it", async (pg) => {
+  const seen = await serveLibraryAudits(pg);
+  await pg.goto(`${libraryOrigin}/papers/toy-ladder/`);
+  await pg.waitForSelector("nav.toc li", { state: "attached" });
+  await pg.waitForLoadState("networkidle");
+  assert.deepEqual(seen.filter((u) => /atlas|toy-base/.test(u)), []);
+  const line = pg.locator(".wrap [data-builds-on] a");
+  const release = libJson("ladder", "audit.json").release;
+  assert.equal(await line.getAttribute("href"), `/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase@${later().release}`);
+  assert.equal(await line.textContent(), "With what it builds on: ToyBase");
+  const nb = await pg.locator('.wrap li[data-neighbour="ToyBase"]').textContent();
+  assert.match(nb, new RegExp(`built against commit ${builtOn().slice(0, 12)}`));
+  assert.match(nb, new RegExp(`B\\. Author's audit of example/toy-base at commit ${later().formalisation.commit.slice(0, 12)}, release ${later().release}`));
+  // The reader's Formalisations dialog shows the same map and link from the site's record.
+  await pg.locator(".reader-tools button", { hasText: "Formalisations" }).click();
+  const dialog = pg.locator(".info-dialog[open] .info");
+  const withLink = dialog.locator("[data-map-with] a");
+  await withLink.waitFor();
+  assert.equal(await withLink.textContent(), "With what it builds on: ToyBase");
+  const target = new URL(await withLink.getAttribute("href"), libraryOrigin);
+  assert.equal(target.searchParams.get("audit"), LADDER_HOST);
+  assert.equal(new URLSearchParams(target.hash.split("?")[1]).get("with"), `ToyBase@${later().release}`);
+  assert.match(await dialog.locator('[data-neighbour="ToyBase"]').textContent(), new RegExp(`its map at release ${later().release}`));
+  assert.match(await dialog.locator("[data-map-view]").textContent(), /^Map: \d+ declarations, \d+ dependencies$/);
+  assert.deepEqual(seen.filter((u) => /atlas|toy-base/.test(u)), []);
+  // The link opens the map with its library at that release.
+  await pg.goto(target.href);
+  const panel = await openLibraries(pg);
+  await panel.getByText("Its own map, of example/toy-base", { exact: false }).waitFor();
+  assert.equal(await pg.locator("[data-library-release]").count(), 0);
+});
+
+await check("a link made with a library's earlier release says the map has moved on", async (pg) => {
+  await serveLibraryAudits(pg);
+  const release = libJson("ladder", "audit.json").release, old = libJson("base-built", "audit.json").release;
+  await pg.goto(`${libraryOrigin}/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase@${old}`);
+  const notice = pg.locator('[data-library-release="ToyBase"]');
+  await notice.waitFor();
+  assert.equal((await notice.textContent()).trim(), `The map of ToyBase is now of release ${later().release}, not ${old} as this link was made with.`);
+  assert.equal(await notice.getAttribute("role"), "status");
+});
+
+await check("with what it builds on: the neighbour's map from its own host, of another revision, said so", async (pg) => {
+  const seen = await serveLibraryAudits(pg);
+  const got = traffic(pg);
+  const release = libJson("ladder", "audit.json").release;
+  await pg.goto(`${libraryOrigin}/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase`);
+  const panel = await openLibraries(pg);
+  await panel.getByText("Its own map, of example/toy-base", { exact: false }).waitFor();
+  const text = (await panel.innerText()).replace(/\s+/g, " ");
+  const made = later().formalisation.commit.slice(0, 7), pinned = builtOn().slice(0, 7);
+  assert.match(text, new RegExp(`Its own map, of example/toy-base at commit ${made}, release ${later().release}`));
+  assert.match(text, /It carries none of this audit's claims or statuses/);
+  // One name, used twice, is not on the neighbour's map: both counted, with both commits.
+  assert.match(text, new RegExp(`made from another commit of it \\(${made}\\) than the one toy-paper was built against \\(${pinned}\\): 1 name that toy-paper uses 2 times was not found on it, and it has no thread: ToyBase\\.old_bound`));
+  // The neighbour's map came from its own address, and nothing else of its host was read.
+  assert.deepEqual(seen.filter((u) => u.startsWith(BASE_HOST)), [`${BASE_HOST}data/atlas.json`]);
+  await pg.waitForLoadState("networkidle");
+  const own = got.filter((r) => r.url.startsWith(`${libraryOrigin}/read/`) && !/\.(pdf|json)$/.test(r.url) && !/MapView/.test(r.url));
+  const data = got.filter((r) => r.url.startsWith("https://audit.example/"));
+  console.log(`     the combined view's first visit: ${got.length} requests, ${sum(got)} bytes; the reader's own files before the map ${own.length} requests, ${sum(own)} bytes (budget ${FIRST_LOAD_BUDGET.requests}, ${FIRST_LOAD_BUDGET.bytes}); the audits' data ${data.length} requests, ${sum(data)} bytes`);
+  assert.ok(sum(own) <= FIRST_LOAD_BUDGET.bytes && own.length <= FIRST_LOAD_BUDGET.requests);
+  // The address keeps the maps shown: opened again, it shows the neighbour again.
+  assert.match(new URL(pg.url()).hash, new RegExp(`^#/r/${release}/map\\?(.*&)?with=ToyBase`));
+});
+
+await check("a neighbour of the revision it was built against: no names missing, its card attributed", async (pg) => {
+  await serveLibraryAudits(pg, { base: "base-built" });
+  const release = libJson("ladder", "audit.json").release;
+  await pg.goto(`${libraryOrigin}/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase&decl=ToyBase.double`);
+  const panel = await openLibraries(pg);
+  await panel.getByText("Its own map, of example/toy-base", { exact: false }).waitFor();
+  assert.doesNotMatch(await panel.innerText(), /not found/);
+  await pg.keyboard.press("Escape");
+  const card = pg.locator(".map-card");
+  await card.waitFor();
+  const line = await card.locator("[data-outside-library]").textContent();
+  assert.match(line, /In the map of ToyBase, example\/toy-base/);
+  assert.match(line, new RegExp(builtOn().slice(0, 7)));
+  assert.match(line, /carries none of this audit's claims or statuses/);
+});
+
+await check("a neighbour's map that fails to load leaves the page and this map standing", async (pg) => {
+  await serveLibraryAudits(pg, { base: null });
+  const release = libJson("ladder", "audit.json").release;
+  await pg.goto(`${libraryOrigin}/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase`);
+  const panel = await openLibraries(pg);
+  await panel.getByText("The map of ToyBase could not be shown", { exact: false }).waitFor();
+  assert.equal(await pg.locator(".map-canvas").count(), 1);
+  await pg.goto(`${libraryOrigin}/papers/toy-ladder/`);
+  await pg.locator(".wrap [data-builds-on] a").waitFor({ state: "attached" });
+});
+
+await check("the page of related maps lists each map with its own audit", async (pg) => {
+  await serveLibraryAudits(pg);
+  await pg.goto(`${libraryOrigin}/maps/`);
+  const items = pg.locator("li[data-map]");
+  assert.equal(await items.count(), 2);
+  const text = (await pg.locator("main").innerText()).replace(/\s+/g, " ");
+  assert.match(text, /A\. Author's audit of example\/toy-ladder/);
+  assert.match(text, /B\. Author's audit of example\/toy-base/);
+  assert.match(text, /nothing is counted across them/);
+  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await Promise.all([pg.waitForURL(/with=ToyBase/), pg.getByRole("link", { name: "with what it builds on: ToyBase" }).click()]);
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+});
+
 const plain = pages.find((p) => !audited(p) && p.index.claims.length);
 await check(`a paper with no audit (${plain?.slug})`, async (pg) => {
   assert.ok(plain, "no listed paper without an audit has statements found in its PDF");
@@ -878,6 +1040,8 @@ versionedServer.close();
 oneServer.close();
 summarisedServer.close();
 mappedServer.close();
+libraryServer.close();
+fs.rmSync(library_site, { recursive: true, force: true });
 fs.rmSync(mapped_site, { recursive: true, force: true });
 fs.rmSync(versioned_site, { recursive: true, force: true });
 fs.rmSync(one_site, { recursive: true, force: true });
