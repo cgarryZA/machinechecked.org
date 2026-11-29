@@ -662,6 +662,134 @@ await check("a paper's page names its audit's map and opens it", async (pg) => {
   assert.match(await pg.locator(".wrap").first().innerHTML(), /Map incompatible: The map names another project commit than its audit\./);
 });
 
+// What a visitor pays for the map (#72). A first load fetches none of the map's code or data;
+// opening the Map view fetches its code from the reader and its document from the audit's host.
+// FIRST_LOAD_BUDGET bounds the reader's own files (JavaScript, CSS, fonts, under /read/; bytes
+// as served, before compression) that opening an audit at /read/ fetches; a release whose
+// reader exceeds it fails here. To change it, change the number below and the README's
+// "First-load budget", saying why in the pull request.
+const FIRST_LOAD_BUDGET = { bytes: 3_000_000, requests: 8 };
+
+// Every response a page receives, with its body's size in bytes.
+function traffic(pg) {
+  const got = [];
+  pg.on("response", async (r) => {
+    let bytes = 0;
+    try { bytes = (await r.body()).length; } catch { /* a redirect or an aborted request */ }
+    got.push({ url: r.url(), bytes });
+  });
+  return got;
+}
+const sum = (rs) => rs.reduce((n, r) => n + r.bytes, 0);
+const isMap = (u) => /atlas|\/MapView-[\w-]+\.(js|css)$/.test(u);
+
+await check("a paper's page and the reader's first load fetch nothing of the map until it opens", async (pg) => {
+  const d = mapDescriptor("mapped");
+  // The same page twice: as served, and with every map file refused. A first load that fetches
+  // nothing of the map transfers the same requests and bytes either way.
+  const load = async (refuse) => {
+    const p = await browser.newPage({ viewport: { width: 1300, height: 900 } });
+    await serveMapAudits(p, { fail: refuse });
+    if (refuse) await p.route(/\/MapView-[\w-]+\.(js|css)$/, (r) => r.fulfill({ status: 404 }));
+    const got = traffic(p);
+    await p.goto(`${mappedOrigin}/papers/toy-map/`);
+    await p.waitForSelector("nav.toc li", { state: "attached" });
+    await p.waitForLoadState("networkidle");
+    await p.close();
+    return got;
+  };
+  const served = await load(false), refused = await load(true);
+  assert.deepEqual(served.filter((r) => isMap(r.url)), []);
+  assert.deepEqual(served.map((r) => r.url).sort(), refused.map((r) => r.url).sort());
+  assert.equal(sum(served), sum(refused));
+  // The reader on the audit: counted before and after the Map view opens.
+  await serveMapAudits(pg);
+  const got = traffic(pg);
+  await pg.goto(readerOf("mapped"));
+  await pg.waitForSelector("nav.toc li", { state: "attached" });
+  await pg.waitForLoadState("networkidle");
+  const before = got.slice();
+  assert.deepEqual(before.filter((r) => isMap(r.url)), []);
+  await pg.locator("header a.aux", { hasText: /^Map$/ }).click();
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+  await pg.waitForLoadState("networkidle");
+  const added = got.slice(before.length);
+  const atlas = fs.statSync(path.join(mapFixtures, "mapped", "data", "atlas.json")).size;
+  assert.ok(added.some((r) => r.url === `${MAP_HOST}mapped/data/atlas.json` && r.bytes === atlas), JSON.stringify(added));
+  assert.ok(added.some((r) => /\/read\/assets\/MapView-[\w-]+\.js$/.test(r.url)));
+  assert.ok(added.every((r) => isMap(r.url) || !r.url.startsWith(MAP_HOST)), JSON.stringify(added));
+  console.log(`     first load: ${before.length} requests, ${sum(before)} bytes; the Map view adds ${added.length} requests, ${sum(added)} bytes`);
+  assert.equal(new URL(pg.url()).hash, `#/r/${d.release}/map`);
+});
+
+await check("the reader's first load stays within its budget", async (pg) => {
+  await serveMapAudits(pg);
+  const got = traffic(pg);
+  await pg.goto(readerOf("mapped"));
+  await pg.waitForSelector("nav.toc li", { state: "attached" });
+  await pg.waitForLoadState("networkidle");
+  const own = got.filter((r) => r.url.startsWith(`${mappedOrigin}/read/`) && !/\.(pdf|json)$/.test(r.url));
+  console.log(`     the reader's own files on first load: ${own.length} requests, ${sum(own)} bytes (budget ${FIRST_LOAD_BUDGET.requests}, ${FIRST_LOAD_BUDGET.bytes})`);
+  assert.ok(sum(own) <= FIRST_LOAD_BUDGET.bytes, `${sum(own)} bytes: over the first-load budget of ${FIRST_LOAD_BUDGET.bytes}`);
+  assert.ok(own.length <= FIRST_LOAD_BUDGET.requests, `${own.length} requests: over the first-load budget of ${FIRST_LOAD_BUDGET.requests}`);
+});
+
+await check("the map at phone width: a bar of controls, the card a bottom sheet, no sideways scroll", async (pg) => {
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await serveMapAudits(pg);
+  const d = mapDescriptor("mapped");
+  const sideways = () => pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  await pg.goto(`${readerOf("mapped")}#/r/${d.release}/map`);
+  await pg.locator(".map-canvas").waitFor();
+  // The controls are one bar of buttons, their panels folded until chosen.
+  const bar = pg.getByRole("toolbar", { name: "Map tools" });
+  const boxes = await bar.getByRole("button").evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect()).map((r) => [r.top, r.left, r.right]));
+  assert.ok(boxes.length >= 3);
+  assert.ok(boxes.every(([top]) => Math.abs(top - boxes[0][0]) < 2), "the controls fold into one row");
+  assert.ok(boxes.every(([, l, r]) => l >= 0 && r <= 390));
+  assert.equal(await pg.locator(".pop:visible").count(), 0);
+  assert.ok(await sideways());
+  // A panel opens over the map, inside the screen.
+  await pg.getByRole("button", { name: "Clusters" }).click();
+  await pg.locator("#pop-clusters").waitFor();
+  assert.ok(await sideways());
+  // The declaration's card is a sheet along the bottom of the screen.
+  await pg.goto(`${readerOf("mapped")}#/r/${d.release}/map?decl=Toy.Ladder.rung`);
+  await pg.reload();
+  const card = pg.locator(".map-card");
+  await card.waitFor();
+  const [box, height] = await card.evaluate((c) => {
+    const sheet = c.closest(".right") || c, r = sheet.getBoundingClientRect();
+    return [{ top: r.top, bottom: r.bottom, left: r.left, right: r.right }, innerHeight];
+  });
+  assert.ok(box.bottom >= height - 24 && box.bottom <= height + 1, JSON.stringify(box));
+  assert.ok(box.top >= height * 0.3, `the sheet leaves the top of the map: ${JSON.stringify(box)}`);
+  assert.ok(box.left >= 0 && box.right <= 390 && box.right - box.left >= 390 - 40, JSON.stringify(box));
+  assert.ok(await sideways());
+  if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await pg.screenshot({ path: path.join(process.env.SHOTS, "map-390.png") }); }
+});
+
+await check("without WebGL the Map view is its table", async (pg) => {
+  await pg.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      return /webgl/i.test(String(kind)) ? null : get.call(this, kind, ...rest);
+    };
+  });
+  await serveMapAudits(pg);
+  const d = mapDescriptor("mapped");
+  await pg.goto(`${readerOf("mapped")}#/r/${d.release}/map`);
+  const pane = pg.locator(".table-pane");
+  await pane.waitFor();
+  assert.match(await pane.locator('[role="status"]').textContent(), /WebGL/);
+  assert.equal(await pg.locator(".map-canvas").count(), 0);
+  assert.equal(await pg.locator('main [role="alert"]').count(), 0);
+  assert.equal(await pane.locator("tbody tr[data-decl]").count(), d.map.declarations);
+  // A row opens its declaration's card.
+  await pane.locator('tbody tr[data-decl="Toy.Ladder.rung"] th a').click();
+  await pg.locator(".map-card").waitFor();
+});
+
 const plain = pages.find((p) => !audited(p) && p.index.claims.length);
 await check(`a paper with no audit (${plain?.slug})`, async (pg) => {
   assert.ok(plain, "no listed paper without an audit has statements found in its PDF");

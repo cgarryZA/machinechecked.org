@@ -69,8 +69,21 @@ summary in the Formalisations dialog (as its export gives it, with each count op
 audit's filtered Overview), an audit's map (opened from `/read/` and from its paper's page, its
 code and data fetched only when the Map view opens, every string of it shown as text, no Map
 button without a map, a map naming another commit not drawn, and the rest of the audit working
-when the map cannot load), audit import errors, catalogue queries and filters,
+when the map cannot load; what a visitor pays for it, below), audit import errors, catalogue queries and filters,
 external search failures and cancellation, and responsive homepage previews.
+**What a visitor pays for the map.** A paper's page and the reader's first load fetch nothing of
+the map: the browser test loads a paper page with a mapped audit as served and with every map
+file refused, and requires the same requests and bytes, then counts what opening the Map view
+adds (its code from `/read/`, its document from the audit's host). At phone width the map's
+controls are one bar, the declaration's card is a sheet along the bottom and the page never
+scrolls sideways; without WebGL the Map view is its table.
+
+**First-load budget.** Opening an audit at `/read/` may fetch at most 3,000,000 bytes (as served,
+before compression) in at most 8 requests of the reader's own files (JavaScript, CSS and fonts
+under `/read/`; the audit's data is not counted). The browser test fails when a release's reader
+exceeds it, and prints what it measured. To change the budget, change `FIRST_LOAD_BUDGET` in
+`tests/site.test.mjs` and this paragraph together, and say why in the pull request.
+
 Synthetic fixtures exercise the current data contract; older data requests an audit rebuild.
 The map fixtures (`tests/fixtures/map-audit/`) are MachineChecked's own exports of a synthetic
 project, made by `tests/fixtures/make_map_audits.py`, which says how to run it and the one value
