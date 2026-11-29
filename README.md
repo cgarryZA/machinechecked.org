@@ -30,6 +30,19 @@ and its counts are not shown. The snapshot records where each count was read. Th
 each declaration's Lean uses; it is not evidence about the paper. An audit without a map has no
 line. The map is a view of a paper's page, not a page, so the sitemap does not list it.
 
+A map may name the libraries its project builds on whose maps are published (its outside part,
+`data/atlas-outside.json`, `machinechecked/atlas-outside@1`, named by the map and by the audit's
+index). The site reads that part when it builds, checks that it is the one the map names and of
+the map's release, and under the map's line links "With what it builds on: …", which opens the
+reader on the audit's map with those libraries' maps beside it (`…/map?with=<library>`). Each
+library is listed as the audit names it: where its map is published, the commit this project was
+built against, how many of its declarations it uses, and, when its map is a registered audit's,
+that audit with its author, repository, commit and release. The site reads none of the
+libraries' maps; the reader fetches each from its own address when it is shown. Registered
+audits whose maps name one another are listed together on `/maps/`, each map with its own
+audit; the page is written only when the registry has such a set. Nothing is counted across
+audits. A part that fails its check says why, and gives no link.
+
 A paper version with audits from several repositories opens on the audit of the most-starred
 repository (GitHub star counts, read when the site builds; the registry's order when GitHub does
 not answer). A claim that audit does not map shows the next audit's evidence, labelled with its
@@ -43,7 +56,7 @@ author, repository and commit. Choosing one repository shows only its audit.
 | `registry/papers/*.json` | one file per paper: where it is, the Lean repositories that formalise it and who says so, and published audits (`registry/schema.json`) |
 | `scripts/papers.py` | builds `/papers/` and a plain HTML page per paper from the registry |
 | `scripts/claims.py` | finds each paper's statements in its PDF and the links each repository's `formalization.yaml` declares; MachineChecked (`prooflens.paper`) writes them beside the page as the reader's data |
-| `scripts/atlasmap.py` | each audit's map of its formalisation: its counts read from the audit's descriptor, checked against the map document and the audit, and shown on its line of the paper's page |
+| `scripts/atlasmap.py` | each audit's map of its formalisation: its counts read from the audit's descriptor, checked against the map document and the audit, and shown on its line of the paper's page, with what it builds on (its outside part); the page of related maps (`/maps/`) |
 | `scripts/summary.py` | each audit's semantic summary: read from the index its load read, checked against its audit, and shown on its line of the paper's page |
 | `scripts/prepare.py` | the build's network step: reads followed branches' heads, the papers' statements and the registered audits into a snapshot |
 | `scripts/build.py` | renders a snapshot into `_site/`, without the network: `site/`, the reader at `/read/`, the paper pages' data, `sitemap.xml`, `robots.txt`, `llms.txt`, `follow.json`, `build.json` |
@@ -84,6 +97,9 @@ under `/read/`; the audit's data is not counted). The browser test fails when a 
 exceeds it, and prints what it measured. To change the budget, change `FIRST_LOAD_BUDGET` in
 `tests/site.test.mjs` and this paragraph together, and say why in the pull request.
 
+The fixtures of maps shown with what they build on (`tests/fixtures/library-audit/`) are made
+the same way by `tests/fixtures/make_library_audits.py`, from a synthetic library and the toy
+paper built on it; nothing in them is changed by hand.
 Synthetic fixtures exercise the current data contract; older data requests an audit rebuild.
 The map fixtures (`tests/fixtures/map-audit/`) are MachineChecked's own exports of a synthetic
 project, made by `tests/fixtures/make_map_audits.py`, which says how to run it and the one value

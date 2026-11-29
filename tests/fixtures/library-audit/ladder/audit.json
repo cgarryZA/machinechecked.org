@@ -1,0 +1,41 @@
+{
+ "author": "A. Author",
+ "created": "2026-11-29T13:13:18+00:00",
+ "data": "data/index.json",
+ "formalisation": {
+  "commit": "c2d80bfde0104f4cdae1e2d4352f92dd41256ce3",
+  "repository": "example/toy-ladder",
+  "repository_private": false,
+  "toolchain": "leanprover/lean4:v4.32.0"
+ },
+ "issues": null,
+ "map": {
+  "data": "data/atlas.json",
+  "declarations": 20,
+  "dependencies": 15,
+  "layout": "atlas-layout@3",
+  "release": "r-7ede77fe3617",
+  "text": "data/atlas-text.json"
+ },
+ "papers": [
+  {
+   "id": null,
+   "key": "T",
+   "paper_version": {
+    "checked": false,
+    "id": "https://paper.example/toy-ladder.pdf",
+    "kind": "published",
+    "label": "Published version",
+    "revision": null
+   },
+   "revision": "c2d80bfde0104f4cdae1e2d4352f92dd41256ce3",
+   "title": "A Toy Paper on Even and Triangular Numbers",
+   "url": "https://paper.example/toy-ladder.pdf",
+   "version": null
+  }
+ ],
+ "release": "r-7ede77fe3617",
+ "schema": "machinechecked/audit@1",
+ "site_url": null,
+ "tool": "machinechecked"
+}
