@@ -196,6 +196,16 @@ format, digest and state, the pins it names and the audited paper's counts, and 
 each audit's summary on that audit's line, never another's. `prepare.py --offline` writes a
 snapshot that reads nothing.
 
+`claims.fetch` paces its requests to each host (at most 4 at once, started at least 0.1 s apart)
+and retries a refusal for now (429, a server error, a dropped or timed-out connection): as long as
+its `Retry-After` asks (seconds or a date), up to 120 s, else after 2, 4, 8, 16 and 32 s. When an
+audit's host still refuses, and the deployed site's previous build (its `/build.json`, read at
+the start of `prepare.py`) had read that audit, the audit stays listed with its link and the
+page says it could not be read in this build, when and at which release it was last read, and
+that it is shown again when it is read again; nothing of it (claims, counts, statuses) is shown
+until then. `/build.json` records when each audit was read (`read_at`) and, for one kept this
+way, its last read (`last_read`). `prepare.py` prints the number of requests made to each host.
+
 ## Release
 
 The reader has one source: the MachineChecked package. The site serves its built reader unchanged
