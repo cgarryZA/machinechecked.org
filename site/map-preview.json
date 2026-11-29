@@ -1,0 +1,22 @@
+{
+ "paper": "arxiv:2608.23203",
+ "repository": "cgarryZA/mvfbsdej-well-posedness-lean",
+ "audit": "https://cgarryza.github.io/mvfbsdej-well-posedness-lean/latest/",
+ "images": {
+  "dark": "preview-map-dark.webp",
+  "light": "preview-map-light.webp",
+  "mobile-dark": "preview-map-mobile-dark.webp",
+  "mobile-light": "preview-map-mobile-light.webp"
+ },
+ "sizes": {
+  "desktop": [
+   1360,
+   620
+  ],
+  "mobile": [
+   366,
+   614
+  ]
+ },
+ "made": null
+}

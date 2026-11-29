@@ -320,3 +320,19 @@ def browser_site(out: Path, reader_dir: Path, work: Path) -> None:
         ("curated:toy-map-other", OTHER))]
     prepare.prepare(registry(work, *entries), work / "snapshot", None, log=lambda m: None)
     build.build(out, reader_dir, work / "snapshot")
+    # The landing page with its map section naming the mapped audit, and (`without/`) with the
+    # audit gone from the registry. The pictures are stand-ins, the demo's own previews: the
+    # browser test checks the page at both widths, not the picture.
+    import landing
+    d = descriptor("mapped")
+    for where, listed in ((out, entries), (out / "without", entries[1:])):
+        shutil.copytree(ROOT / "site", where, dirs_exist_ok=True)
+        cfg = json.loads((ROOT / "site" / landing.CONFIG).read_text())
+        cfg.update(paper="curated:toy-map", repository=REPO, audit=MAPPED, made={
+            "release": d["release"], "commit": d["formalisation"]["commit"], "repository": REPO,
+            "declarations": d["map"]["declarations"], "dependencies": d["map"]["dependencies"],
+            "main_results": None})
+        (where / landing.CONFIG).write_text(json.dumps(cfg))
+        for name in landing.IMAGES:
+            shutil.copyfile(ROOT / "site" / f"preview-{name}.webp", where / cfg["images"][name])
+        landing.write(where, listed)

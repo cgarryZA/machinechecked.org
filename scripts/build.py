@@ -465,6 +465,9 @@ def build(out: Path, reader: Path, snapshot: Path) -> None:
             write_paper(out, p, snap["found"].get(p["id"]), page_audits(audits, None, None),
                         stars=snap["stars"])
     papers.write(out, ps, (out / "read" / "index.html").read_text(encoding="utf-8"))
+    # The landing page's map, while the registry lists the audit it shows (`landing.section`).
+    import landing
+    landing.write(out, ps)
     urls = pages(out)
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'

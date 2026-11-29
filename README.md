@@ -39,11 +39,12 @@ author, repository and commit. Choosing one repository shows only its audit.
 
 | Path | What |
 |---|---|
-| `site/` | the landing page, its preview images, the paper pages' layout (colours and type are the reader's `/read/theme.css`), `demo/` (forwards to the toy audit in the reader) |
+| `site/` | the landing page, its preview images (and `map-preview.json`, the audit whose map it shows), the paper pages' layout (colours and type are the reader's `/read/theme.css`), `demo/` (forwards to the toy audit in the reader) |
 | `registry/papers/*.json` | one file per paper: where it is, the Lean repositories that formalise it and who says so, and published audits (`registry/schema.json`) |
 | `scripts/papers.py` | builds `/papers/` and a plain HTML page per paper from the registry |
 | `scripts/claims.py` | finds each paper's statements in its PDF and the links each repository's `formalization.yaml` declares; MachineChecked (`prooflens.paper`) writes them beside the page as the reader's data |
 | `scripts/atlasmap.py` | each audit's map of its formalisation: its counts read from the audit's descriptor, checked against the map document and the audit, and shown on its line of the paper's page |
+| `scripts/landing.py` | the landing page's map section, from `site/map-preview.json`, while the registry lists its audit |
 | `scripts/summary.py` | each audit's semantic summary: read from the index its load read, checked against its audit, and shown on its line of the paper's page |
 | `scripts/prepare.py` | the build's network step: reads followed branches' heads, the papers' statements and the registered audits into a snapshot |
 | `scripts/build.py` | renders a snapshot into `_site/`, without the network: `site/`, the reader at `/read/`, the paper pages' data, `sitemap.xml`, `robots.txt`, `llms.txt`, `follow.json`, `build.json` |
@@ -212,3 +213,12 @@ static page and in the snapshot (its counts when the installed package reads the
 
 The landing page's screenshots (`site/preview-*.webp`) are made by `scripts/site_preview.mjs` from
 the built site's reader and an exported audit; how to run it is at the top of the script.
+
+The landing page also shows the map of one published audit, named in `site/map-preview.json`
+(the latest audit of arXiv:2608.23203). `node scripts/site_preview.mjs --map` makes its four
+pictures (`site/preview-map-*.webp`, dark and light, desktop and phone) with MachineChecked's
+`image` command, in the map's presentation view, from that audit's published map, and records in
+`map-preview.json` the release, repository, commit and counts they show. `scripts/landing.py`
+writes the section, named under the picture with its repository, commit and audit and linked to
+that map, while the registry lists the audit and the pictures exist; removing the audit from the
+registry removes the section.

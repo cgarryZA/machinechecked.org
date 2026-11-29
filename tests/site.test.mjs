@@ -862,13 +862,43 @@ await check("catalogue filters, external errors and delayed results remain disti
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await pg.screenshot({ path: path.join(process.env.SHOTS, "catalogue-320.png"), fullPage: true }); }
 });
 
+// The landing page's map (#71): the section of site/map-preview.json's audit, here naming the
+// mapped fixture with stand-in pictures (tests/test_audit_maps.py), at both widths; gone when the
+// registry no longer lists the audit.
+for (const width of [1360, 390]) await check(`the homepage's map section at ${width}px`, async (pg) => {
+  await pg.setViewportSize({ width, height: 900 });
+  await serveMapAudits(pg);
+  const d = mapDescriptor("mapped");
+  await pg.goto(mappedOrigin + "/");
+  const sec = pg.locator("section.map-preview");
+  await sec.locator("img").scrollIntoViewIfNeeded();
+  await pg.waitForFunction(() => { const i = document.querySelector(".map-preview img"); return i && i.complete && i.naturalWidth > 0; });
+  const src = await sec.locator("img").evaluate((i) => i.currentSrc);
+  if (width < 700) assert.match(src, /preview-map-mobile-/); else assert.doesNotMatch(src, /mobile/);
+  const caption = await sec.locator("figcaption").textContent();
+  assert.match(caption, new RegExp(`example/toy-map\\s+at commit ${d.formalisation.commit.slice(0, 12)}`));
+  assert.match(caption, /A\. Author's audit of/);
+  assert.match(await sec.textContent(), /not\s+a verdict on the formalisation/);
+  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await sec.screenshot({ path: path.join(process.env.SHOTS, `homepage-map-${width}.png`) }); }
+  await Promise.all([pg.waitForURL(/\/read\//), sec.getByRole("link", { name: "Open this map" }).click()]);
+  assert.equal(new URL(pg.url()).hash, `#/r/${d.release}/map`);
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+  await pg.goto(mappedOrigin + "/without/");
+  await pg.locator("h1").waitFor();
+  assert.equal(await pg.locator("section.map-preview").count(), 0);
+});
+
 for (const width of [1360, 390, 320]) await check(`homepage layout and preview at ${width}px`, async (pg) => {
   await pg.setViewportSize({ width, height: 900 }); await pg.goto(origin + "/");
-  await pg.locator(".preview img").waitFor();
+  await pg.locator(".hero .preview img").waitFor();
   await pg.waitForLoadState("networkidle");
-  assert.equal(await pg.locator(".preview img").evaluate((i) => i.complete && i.naturalWidth > 0), true);
+  assert.equal(await pg.locator(".hero .preview img").evaluate((i) => i.complete && i.naturalWidth > 0), true);
   assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  if (width < 700) assert.match(await pg.locator(".preview img").evaluate((i) => i.currentSrc), /mobile/);
+  if (width < 700) assert.match(await pg.locator(".hero .preview img").evaluate((i) => i.currentSrc), /mobile/);
+  // The map section is there exactly when its pictures are made (site/map-preview.json `made`).
+  const made = JSON.parse(fs.readFileSync(path.join(here, "..", "site", "map-preview.json"))).made;
+  assert.equal(await pg.locator("section.map-preview").count(), made ? 1 : 0);
   if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await pg.screenshot({ path: path.join(process.env.SHOTS, `homepage-${width}.png`), fullPage: true }); }
 });
 
