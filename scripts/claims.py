@@ -156,7 +156,9 @@ def audits_for(paper: dict, log=print) -> dict:
     descriptor was read, the publication it was read at (`publication`, see
     `follow.publication`): the first descriptor read, which is the one a loaded audit was
     checked against. A loaded audit whose index has a semantic summary also has it (`semantic`,
-    see `summary.read`), read from the index that load checked."""
+    see `summary.read`), read from the index that load checked; one whose descriptor lists a map
+    of the formalisation has it (`map`, see `atlasmap.read`), checked against that audit."""
+    import atlasmap
     import follow
     import summary
     from prooflens.paper import load_published_audit
@@ -193,6 +195,13 @@ def audits_for(paper: dict, log=print) -> dict:
                 if semantic["state"] != "loaded":
                     log(f"{paper['id']}: semantic summary {semantic['state']}: "
                         f"{semantic['detail']}")
+            # Nor does the map.
+            mapped = atlasmap.read(seen.get("descriptor"), seen.get("index"), rec,
+                                   f["repository"], fetch) if rec["state"] == "loaded" else None
+            if mapped:
+                rec["map"] = mapped
+                if mapped["state"] != "loaded":
+                    log(f"{paper['id']}: map {mapped['state']}: {mapped['detail']}")
             try:
                 published = follow.publication(json.loads(seen["descriptor"]))
             except (KeyError, ValueError):

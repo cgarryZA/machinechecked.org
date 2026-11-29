@@ -19,6 +19,17 @@ release, project commit, repository, paper revision or version, or author than i
 marked incompatible, and one the pinned package does not read is marked unsupported; the audit
 keeps its link. An audit without a summary is shown as before.
 
+An audit whose descriptor (`audit.json`) lists a map of its formalisation (`map`,
+`machinechecked/atlas@1`) has a line under its link: "Map: 5,400 declarations, 29,000
+dependencies", the counts as the descriptor lists them, linked to the audit's Map view, and a
+link to the map document itself, so that an agent can read its measures without a browser
+(`llms.txt` says where an audit's map is and what an edge means). The
+site checks them against the map document on the audit's host, which must name the audit's
+release, project commit and repository; a map that does not is marked incompatible, with why,
+and its counts are not shown. The snapshot records where each count was read. The map shows what
+each declaration's Lean uses; it is not evidence about the paper. An audit without a map has no
+line. The map is a view of a paper's page, not a page, so the sitemap does not list it.
+
 A paper version with audits from several repositories opens on the audit of the most-starred
 repository (GitHub star counts, read when the site builds; the registry's order when GitHub does
 not answer). A claim that audit does not map shows the next audit's evidence, labelled with its
@@ -32,6 +43,7 @@ author, repository and commit. Choosing one repository shows only its audit.
 | `registry/papers/*.json` | one file per paper: where it is, the Lean repositories that formalise it and who says so, and published audits (`registry/schema.json`) |
 | `scripts/papers.py` | builds `/papers/` and a plain HTML page per paper from the registry |
 | `scripts/claims.py` | finds each paper's statements in its PDF and the links each repository's `formalization.yaml` declares; MachineChecked (`prooflens.paper`) writes them beside the page as the reader's data |
+| `scripts/atlasmap.py` | each audit's map of its formalisation: its counts read from the audit's descriptor, checked against the map document and the audit, and shown on its line of the paper's page |
 | `scripts/summary.py` | each audit's semantic summary: read from the index its load read, checked against its audit, and shown on its line of the paper's page |
 | `scripts/prepare.py` | the build's network step: reads followed branches' heads, the papers' statements and the registered audits into a snapshot |
 | `scripts/build.py` | renders a snapshot into `_site/`, without the network: `site/`, the reader at `/read/`, the paper pages' data, `sitemap.xml`, `robots.txt`, `llms.txt`, `follow.json`, `build.json` |
@@ -54,9 +66,28 @@ Browser tests cover project switching, a paper page with a published audit (stat
 exact places), a paper's versions (a page each, the drop-down between them, and each claim's link
 to what it became in the other version, at desktop and phone widths), each audit's semantic
 summary in the Formalisations dialog (as its export gives it, with each count opening that
-audit's filtered Overview), audit import errors, catalogue queries and filters,
+audit's filtered Overview), an audit's map (opened from `/read/` and from its paper's page, its
+code and data fetched only when the Map view opens, every string of it shown as text, no Map
+button without a map, a map naming another commit not drawn, and the rest of the audit working
+when the map cannot load; what a visitor pays for it, below), audit import errors, catalogue queries and filters,
 external search failures and cancellation, and responsive homepage previews.
+**What a visitor pays for the map.** A paper's page and the reader's first load fetch nothing of
+the map: the browser test loads a paper page with a mapped audit as served and with every map
+file refused, and requires the same requests and bytes, then counts what opening the Map view
+adds (its code from `/read/`, its document from the audit's host). At phone width the map's
+controls are one bar, the declaration's card is a sheet along the bottom and the page never
+scrolls sideways; without WebGL the Map view is its table.
+
+**First-load budget.** Opening an audit at `/read/` may fetch at most 3,000,000 bytes (as served,
+before compression) in at most 8 requests of the reader's own files (JavaScript, CSS and fonts
+under `/read/`; the audit's data is not counted). The browser test fails when a release's reader
+exceeds it, and prints what it measured. To change the budget, change `FIRST_LOAD_BUDGET` in
+`tests/site.test.mjs` and this paragraph together, and say why in the pull request.
+
 Synthetic fixtures exercise the current data contract; older data requests an audit rebuild.
+The map fixtures (`tests/fixtures/map-audit/`) are MachineChecked's own exports of a synthetic
+project, made by `tests/fixtures/make_map_audits.py`, which says how to run it and the one value
+it changes.
 
 ## How papers get listed
 
@@ -119,6 +150,7 @@ prepare.py (network) ── followed branch heads (follow.resolve)
                      ── each listing's formalization.yaml at its commit (claims.alignment)
                      ── each registered audit (claims.audits_for → prooflens load_published_audit)
                         and its semantic summary (summary.read, from the index that load read)
+                        and its map (atlasmap.read, checked against the map document)
                      ──▶ snapshot: registry as shown, statements, audits, follow.json data
 build.py (no network) ── per paper: prooflens apply_audits + write_paper_site → data/
                         (a paper's versions also related by prooflens claim_map)
