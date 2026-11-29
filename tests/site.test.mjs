@@ -858,6 +858,33 @@ await check("a paper's page names what its map builds on and fetches none of it"
   const nb = await pg.locator('.wrap li[data-neighbour="ToyBase"]').textContent();
   assert.match(nb, new RegExp(`built against commit ${builtOn().slice(0, 12)}`));
   assert.match(nb, new RegExp(`B\\. Author's audit of example/toy-base at commit ${later().formalisation.commit.slice(0, 12)}, release ${later().release}`));
+  // The reader's Formalisations dialog shows the same map and link from the site's record.
+  await pg.locator(".reader-tools button", { hasText: "Formalisations" }).click();
+  const dialog = pg.locator(".info-dialog[open] .info");
+  const withLink = dialog.locator("[data-map-with] a");
+  await withLink.waitFor();
+  assert.equal(await withLink.textContent(), "With what it builds on: ToyBase");
+  const target = new URL(await withLink.getAttribute("href"), libraryOrigin);
+  assert.equal(target.searchParams.get("audit"), LADDER_HOST);
+  assert.equal(new URLSearchParams(target.hash.split("?")[1]).get("with"), `ToyBase@${later().release}`);
+  assert.match(await dialog.locator('[data-neighbour="ToyBase"]').textContent(), new RegExp(`its map at release ${later().release}`));
+  assert.match(await dialog.locator("[data-map-view]").textContent(), /^Map: \d+ declarations, \d+ dependencies$/);
+  assert.deepEqual(seen.filter((u) => /atlas|toy-base/.test(u)), []);
+  // The link opens the map with its library at that release.
+  await pg.goto(target.href);
+  const panel = await openLibraries(pg);
+  await panel.getByText("Its own map, of example/toy-base", { exact: false }).waitFor();
+  assert.equal(await pg.locator("[data-library-release]").count(), 0);
+});
+
+await check("a link made with a library's earlier release says the map has moved on", async (pg) => {
+  await serveLibraryAudits(pg);
+  const release = libJson("ladder", "audit.json").release, old = libJson("base-built", "audit.json").release;
+  await pg.goto(`${libraryOrigin}/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase@${old}`);
+  const notice = pg.locator('[data-library-release="ToyBase"]');
+  await notice.waitFor();
+  assert.equal((await notice.textContent()).trim(), `The map of ToyBase is now of release ${later().release}, not ${old} as this link was made with.`);
+  assert.equal(await notice.getAttribute("role"), "status");
 });
 
 await check("with what it builds on: the neighbour's map from its own host, of another revision, said so", async (pg) => {
@@ -871,7 +898,8 @@ await check("with what it builds on: the neighbour's map from its own host, of a
   const made = later().formalisation.commit.slice(0, 7), pinned = builtOn().slice(0, 7);
   assert.match(text, new RegExp(`Its own map, of example/toy-base at commit ${made}, release ${later().release}`));
   assert.match(text, /It carries none of this audit's claims or statuses/);
-  assert.match(text, new RegExp(`made from another commit of it \\(${made}\\) than the one toy-paper was built against \\(${pinned}\\): 1 name that toy-paper uses was not found on it, and it has no thread: ToyBase\\.old_bound`));
+  // One name, used twice, is not on the neighbour's map: both counted, with both commits.
+  assert.match(text, new RegExp(`made from another commit of it \\(${made}\\) than the one toy-paper was built against \\(${pinned}\\): 1 name that toy-paper uses 2 times was not found on it, and it has no thread: ToyBase\\.old_bound`));
   // The neighbour's map came from its own address, and nothing else of its host was read.
   assert.deepEqual(seen.filter((u) => u.startsWith(BASE_HOST)), [`${BASE_HOST}data/atlas.json`]);
   await pg.waitForLoadState("networkidle");
