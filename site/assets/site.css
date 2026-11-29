@@ -46,3 +46,9 @@ ul.papers li > .muted { display: block; margin-top: 4px; }
 ul.papers li > .pill { margin: 6px 0 0; }
 .visits:not(:empty) { margin-left: 8px; font-size: 12px; }
 [hidden] { display: none !important; }
+.table-scroll { overflow-x: auto; margin: 12px 0; }
+.sky-table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+.sky-table th, .sky-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sky-table td.num { text-align: right; }
+.sky-card { margin: 12px 0; }
+.sky-card.listed { opacity: .8; }

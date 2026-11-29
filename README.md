@@ -35,6 +35,25 @@ repository (GitHub star counts, read when the site builds; the registry's order 
 not answer). A claim that audit does not map shows the next audit's evidence, labelled with its
 author, repository and commit. Choosing one repository shows only its audit.
 
+## The sky
+
+`/sky/` lists every formalisation the registry lists, from one index (`/sky/index.json`,
+`machinechecked.org/sky@1`) that the build writes from the registry and the summary each
+audit publishes of its map (`map.summary` in its descriptor; MachineChecked #859). A summary is
+read from the audit's host as data and checked against its audit (release, project commit,
+repository, the map and the counts its descriptor lists); a project whose summary is missing or
+fails a check is listed without a map, with why. Each record keeps its summary's own counts:
+what the project builds on and what is built on it, the areas of Mathlib it uses, its main
+results and a thumbnail. Nothing is counted across audits and no status is shown. Projects are
+placed by `scripts/sky.py`: Mathlib's areas on a ring, each at an angle fixed by its name; a
+project towards the areas it uses, or beside a listed project it builds on; never closer than a
+set spacing to another. Adding one project moves no other by more than `sky.MOVE_BOUND`, which
+`tests/test_sky.py` checks on a fixture of twenty. The page holds the index as a table and a card
+per project (`/sky/#p-<owner>-<repo>` opens one), and is written only when at least one summary
+was read. The summary's shape is assumed until MachineChecked publishes it; all of that is in
+`scripts/sky_summary.py`, and the fixtures (`tests/fixtures/sky/`) are made by
+`tests/fixtures/make_sky_summaries.py`.
+
 ## Layout
 
 | Path | What |
@@ -44,6 +63,8 @@ author, repository and commit. Choosing one repository shows only its audit.
 | `scripts/papers.py` | builds `/papers/` and a plain HTML page per paper from the registry |
 | `scripts/claims.py` | finds each paper's statements in its PDF and the links each repository's `formalization.yaml` declares; MachineChecked (`prooflens.paper`) writes them beside the page as the reader's data |
 | `scripts/atlasmap.py` | each audit's map of its formalisation: its counts read from the audit's descriptor, checked against the map document and the audit, and shown on its line of the paper's page |
+| `scripts/sky.py` | the sky (`/sky/`): every listed formalisation in one index (`/sky/index.json`), placed, as a table and a card per project |
+| `scripts/sky_summary.py` | the summary of an audit's map the sky reads, checked against its audit; the summary's assumed shape is all here |
 | `scripts/summary.py` | each audit's semantic summary: read from the index its load read, checked against its audit, and shown on its line of the paper's page |
 | `scripts/prepare.py` | the build's network step: reads followed branches' heads, the papers' statements and the registered audits into a snapshot |
 | `scripts/build.py` | renders a snapshot into `_site/`, without the network: `site/`, the reader at `/read/`, the paper pages' data, `sitemap.xml`, `robots.txt`, `llms.txt`, `follow.json`, `build.json` |

@@ -465,6 +465,10 @@ def build(out: Path, reader: Path, snapshot: Path) -> None:
             write_paper(out, p, snap["found"].get(p["id"]), page_audits(audits, None, None),
                         stars=snap["stars"])
     papers.write(out, ps, (out / "read" / "index.html").read_text(encoding="utf-8"))
+    # The sky: every listed formalisation, from the registry and the map summaries, written when
+    # at least one summary was read.
+    import sky
+    sky.write(out, ps, snap["audits"])
     urls = pages(out)
     (out / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'

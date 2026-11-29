@@ -195,6 +195,15 @@ def audits_for(paper: dict, log=print) -> dict:
                 if semantic["state"] != "loaded":
                     log(f"{paper['id']}: semantic summary {semantic['state']}: "
                         f"{semantic['detail']}")
+            # Nor does its map's summary, which the sky reads (`sky_summary.read`).
+            import sky_summary
+            summary_of_map = sky_summary.read(seen.get("descriptor"), rec, f["repository"],
+                                              fetch) if rec["state"] == "loaded" else None
+            if summary_of_map:
+                rec["summary"] = summary_of_map
+                if summary_of_map["state"] != "loaded":
+                    log(f"{paper['id']}: map summary {summary_of_map['state']}: "
+                        f"{summary_of_map['detail']}")
             # Nor does the map.
             mapped = atlasmap.read(seen.get("descriptor"), seen.get("index"), rec,
                                    f["repository"], fetch) if rec["state"] == "loaded" else None

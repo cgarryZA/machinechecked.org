@@ -1,0 +1,579 @@
+[
+ {
+  "paper": {
+   "authors": [
+    "A synthetic example"
+   ],
+   "formalisations": [
+    {
+     "audits": [
+      {
+       "author": "A. Author",
+       "url": "https://audit.example/toy-base/"
+      }
+     ],
+     "commit": "3f27f651f8c1c5c26caa341e4a7b9e4d210cbe41",
+     "repository": "example/toy-base",
+     "stated_by": {
+      "source": "curated"
+     }
+    }
+   ],
+   "id": "curated:toy-base",
+   "links": {
+    "pdf": "https://paper.example/toy-base.pdf"
+   },
+   "listing": "curated",
+   "title": "A Toy Base Library"
+  },
+  "summary": {
+   "atlas": "data/atlas.json",
+   "builds_on": [],
+   "counts": {
+    "clusters": 3,
+    "declarations": 42,
+    "dependencies": 84
+   },
+   "main_results": [
+    "ToyBase.main"
+   ],
+   "mathlib": {
+    "areas": [
+     {
+      "area": "Order",
+      "declarations": 12,
+      "uses": 30
+     }
+    ],
+    "commit": "045958b7efa6d056977250d168fef19c883a4954"
+   },
+   "project": {
+    "commit": "3f27f651f8c1c5c26caa341e4a7b9e4d210cbe41",
+    "name": "toy-base",
+    "repository": "example/toy-base",
+    "title": "A Toy Base Library"
+   },
+   "release": "r-a23deb5e4c8b",
+   "schema": "machinechecked/atlas-summary@1",
+   "thumbnail": {
+    "clusters": [
+     {
+      "family": 0,
+      "label": "ToyBase \u00b7 Basic"
+     },
+     {
+      "family": 1,
+      "label": "ToyBase \u00b7 Main"
+     },
+     {
+      "family": 2,
+      "label": "ToyBase \u00b7 Lemmas"
+     }
+    ],
+    "points": {
+     "cluster": [
+      2,
+      1,
+      2,
+      2,
+      1,
+      0,
+      2,
+      0,
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      1,
+      2,
+      0,
+      1,
+      0,
+      2,
+      2,
+      2,
+      0,
+      1,
+      0,
+      1,
+      2,
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      2,
+      2,
+      1,
+      2,
+      0,
+      1,
+      0
+     ],
+     "x": [
+      6.75,
+      2.35,
+      6.64,
+      6.65,
+      2.27,
+      0.41,
+      6.55,
+      0.09,
+      3.49,
+      0.11,
+      7.1,
+      -0.05,
+      1.4,
+      -0.26,
+      3.5,
+      6.11,
+      -0.8,
+      2.84,
+      0.05,
+      8.26,
+      6.06,
+      7.02,
+      -0.88,
+      2.39,
+      0.24,
+      2.92,
+      7.11,
+      5.74,
+      6.92,
+      0.42,
+      1.57,
+      -0.49,
+      1.32,
+      3.11,
+      -1.73,
+      6.91,
+      7.09,
+      1.47,
+      7.79,
+      0.67,
+      1.6,
+      -1.73
+     ],
+     "y": [
+      0.87,
+      -1.62,
+      2.89,
+      1.25,
+      -1.77,
+      2.47,
+      0.93,
+      1.21,
+      -1.62,
+      -0.74,
+      -0.12,
+      0.7,
+      -1.75,
+      -1.34,
+      -1.05,
+      0.52,
+      -0.95,
+      0.52,
+      -0.05,
+      1.59,
+      -0.31,
+      -0.09,
+      -0.83,
+      -0.49,
+      -0.42,
+      -0.33,
+      1.26,
+      0.31,
+      -0.22,
+      -1.16,
+      -1.89,
+      -0.91,
+      -0.51,
+      -0.04,
+      1.31,
+      0.0,
+      0.32,
+      0.58,
+      0.87,
+      1.33,
+      0.72,
+      1.08
+     ]
+    },
+    "rule": "every declaration, there being fewer than the limit"
+   }
+  }
+ },
+ {
+  "paper": {
+   "authors": [
+    "A synthetic example"
+   ],
+   "formalisations": [
+    {
+     "audits": [
+      {
+       "author": "A. Author",
+       "url": "https://audit.example/toy-paper/"
+      }
+     ],
+     "commit": "d9c309d3694ad1a1d5b6cbd6701bec7d325715e4",
+     "repository": "example/toy-paper",
+     "stated_by": {
+      "source": "curated"
+     }
+    }
+   ],
+   "id": "curated:toy-paper",
+   "links": {
+    "pdf": "https://paper.example/toy-paper.pdf"
+   },
+   "listing": "curated",
+   "title": "A Toy Paper on Even and Triangular Numbers"
+  },
+  "summary": {
+   "atlas": "data/atlas.json",
+   "builds_on": [
+    {
+     "commit": "3f27f651f8c1c5c26caa341e4a7b9e4d210cbe41",
+     "declarations": 3,
+     "library": "ToyBase",
+     "repository": "example/toy-base",
+     "uses": 7
+    }
+   ],
+   "counts": {
+    "clusters": 3,
+    "declarations": 30,
+    "dependencies": 60
+   },
+   "main_results": [
+    "ToyPaper.main"
+   ],
+   "mathlib": {
+    "areas": [
+     {
+      "area": "Order",
+      "declarations": 12,
+      "uses": 30
+     },
+     {
+      "area": "Algebra",
+      "declarations": 5,
+      "uses": 9
+     }
+    ],
+    "commit": "045958b7efa6d056977250d168fef19c883a4954"
+   },
+   "project": {
+    "commit": "d9c309d3694ad1a1d5b6cbd6701bec7d325715e4",
+    "name": "toy-paper",
+    "repository": "example/toy-paper",
+    "title": "A Toy Paper on Even and Triangular Numbers"
+   },
+   "release": "r-30f37e315d6f",
+   "schema": "machinechecked/atlas-summary@1",
+   "thumbnail": {
+    "clusters": [
+     {
+      "family": 0,
+      "label": "ToyPaper \u00b7 Basic"
+     },
+     {
+      "family": 1,
+      "label": "ToyPaper \u00b7 Main"
+     },
+     {
+      "family": 2,
+      "label": "ToyPaper \u00b7 Lemmas"
+     }
+    ],
+    "points": {
+     "cluster": [
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      2,
+      1,
+      0,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      0
+     ],
+     "x": [
+      5.91,
+      2.7,
+      -0.02,
+      -0.12,
+      -2.4,
+      -1.03,
+      -0.57,
+      2.06,
+      5.65,
+      5.58,
+      5.33,
+      7.04,
+      2.84,
+      3.89,
+      2.62,
+      0.23,
+      2.68,
+      5.04,
+      2.62,
+      0.69,
+      5.51,
+      2.49,
+      -0.92,
+      5.4,
+      5.61,
+      2.48,
+      3.5,
+      7.39,
+      3.2,
+      1.12
+     ],
+     "y": [
+      -0.28,
+      -0.8,
+      -1.98,
+      -0.19,
+      0.39,
+      0.5,
+      0.1,
+      -0.09,
+      -1.83,
+      -0.31,
+      0.86,
+      -1.47,
+      2.05,
+      -0.37,
+      1.72,
+      -1.89,
+      0.86,
+      -0.61,
+      -1.75,
+      -1.08,
+      -0.44,
+      -1.14,
+      1.52,
+      -0.09,
+      0.16,
+      -0.23,
+      0.43,
+      0.07,
+      -0.29,
+      1.28
+     ]
+    },
+    "rule": "every declaration, there being fewer than the limit"
+   }
+  }
+ },
+ {
+  "paper": {
+   "authors": [
+    "A synthetic example"
+   ],
+   "formalisations": [
+    {
+     "audits": [
+      {
+       "author": "A. Author",
+       "url": "https://audit.example/toy-other/"
+      }
+     ],
+     "commit": "0e9176151e8a7982ec42fe8a1909ed0711f6cf40",
+     "repository": "example/toy-other",
+     "stated_by": {
+      "source": "curated"
+     }
+    }
+   ],
+   "id": "curated:toy-other",
+   "links": {
+    "pdf": "https://paper.example/toy-other.pdf"
+   },
+   "listing": "curated",
+   "title": "Another Toy Paper"
+  },
+  "summary": {
+   "atlas": "data/atlas.json",
+   "builds_on": [],
+   "counts": {
+    "clusters": 3,
+    "declarations": 25,
+    "dependencies": 50
+   },
+   "main_results": [
+    "ToyOther.main"
+   ],
+   "mathlib": {
+    "areas": [
+     {
+      "area": "Order",
+      "declarations": 4,
+      "uses": 6
+     }
+    ],
+    "commit": "045958b7efa6d056977250d168fef19c883a4954"
+   },
+   "project": {
+    "commit": "0e9176151e8a7982ec42fe8a1909ed0711f6cf40",
+    "name": "toy-other",
+    "repository": "example/toy-other",
+    "title": "Another Toy Paper"
+   },
+   "release": "r-a5e415131f75",
+   "schema": "machinechecked/atlas-summary@1",
+   "thumbnail": {
+    "clusters": [
+     {
+      "family": 0,
+      "label": "ToyOther \u00b7 Basic"
+     },
+     {
+      "family": 1,
+      "label": "ToyOther \u00b7 Main"
+     },
+     {
+      "family": 2,
+      "label": "ToyOther \u00b7 Lemmas"
+     }
+    ],
+    "points": {
+     "cluster": [
+      2,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      0,
+      0,
+      2,
+      2,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "x": [
+      7.21,
+      0.34,
+      -0.28,
+      3.76,
+      2.33,
+      4.97,
+      -0.2,
+      7.4,
+      1.46,
+      2.63,
+      2.93,
+      2.37,
+      2.69,
+      6.84,
+      1.66,
+      -0.59,
+      7.08,
+      6.3,
+      -0.29,
+      2.8,
+      -0.99,
+      3.28,
+      1.91,
+      0.51,
+      -0.02
+     ],
+     "y": [
+      -0.57,
+      1.27,
+      1.03,
+      -0.5,
+      2.05,
+      -0.49,
+      -0.21,
+      0.52,
+      -0.15,
+      0.32,
+      0.63,
+      0.71,
+      2.9,
+      -1.62,
+      -1.45,
+      -2.24,
+      -0.78,
+      -0.87,
+      -1.66,
+      0.22,
+      -2.08,
+      0.06,
+      -0.07,
+      0.34,
+      -1.43
+     ]
+    },
+    "rule": "every declaration, there being fewer than the limit"
+   }
+  }
+ },
+ {
+  "paper": {
+   "authors": [
+    "A synthetic example"
+   ],
+   "formalisations": [
+    {
+     "audits": [],
+     "commit": "72f3d68e1cb580f255c9e20b2de00e006fc0d35f",
+     "repository": "example/toy-unmapped",
+     "stated_by": {
+      "source": "curated"
+     }
+    }
+   ],
+   "id": "curated:toy-unmapped",
+   "links": {
+    "pdf": "https://paper.example/toy-unmapped.pdf"
+   },
+   "listing": "curated",
+   "title": "A Toy Paper Without a Map"
+  },
+  "summary": null
+ }
+]

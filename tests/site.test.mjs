@@ -790,6 +790,48 @@ await check("without WebGL the Map view is its table", async (pg) => {
   await pg.locator(".map-card").waitFor();
 });
 
+// The sky (#77) of #77's example (tests/fixtures/sky/example.json), written by the site's own code:
+// the index as a table whose rows lead to each project's card, reached by keyboard, at desktop
+// and phone widths.
+const sky_site = fs.mkdtempSync(path.join(os.tmpdir(), "mc-site-sky-"));
+{
+  const made = spawnSync(process.env.PYTHON || "python3", ["-c", `
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[2]); sys.path.insert(0, sys.argv[3])
+import test_sky as t
+t.browser_site(Path(sys.argv[1]))
+`, sky_site, path.join(here, "..", "scripts"), here], { encoding: "utf8" });
+  if (made.status !== 0) throw new Error(made.stderr);
+}
+const skyIndex = JSON.parse(fs.readFileSync(path.join(sky_site, "sky", "index.json")));
+for (const width of [1300, 390]) await check(`the sky's table and cards, by keyboard, at ${width}px`, async (pg) => {
+  await pg.setViewportSize({ width, height: 900 });
+  await pg.route(`${origin}/skysite/**`, (r) => {
+    const rel = decodeURIComponent(new URL(r.request().url()).pathname.slice("/skysite/".length)) || "sky/index.html";
+    let p = path.join(sky_site, rel);
+    if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, "index.html");
+    if (!p.startsWith(sky_site) || !fs.existsSync(p)) return r.fulfill({ status: 404 });
+    return r.fulfill({ path: p, contentType: types[path.extname(p)] || "application/octet-stream" });
+  });
+  await pg.goto(`${origin}/skysite/sky/`);
+  const rows = pg.locator("table.sky-table tbody tr");
+  assert.equal(await rows.count(), skyIndex.projects.length);
+  assert.deepEqual(await rows.evaluateAll((rs) => rs.map((r) => r.dataset.state)), skyIndex.projects.map((p) => p.state));
+  // The keyboard reaches each row's link, which opens its project's card.
+  const paper = skyIndex.projects.find((p) => p.id === "example/toy-paper");
+  const link = pg.locator(`tr[data-project="example/toy-paper"] th a`);
+  await link.focus();
+  await pg.keyboard.press("Enter");
+  await pg.waitForFunction(() => location.hash === "#p-example-toy-paper");
+  const card = pg.locator("#p-example-toy-paper");
+  assert.match(await card.textContent(), /Builds on: toy-base \(3 declarations, 7 uses\)/);
+  assert.equal(await card.getByRole("link", { name: "Open its map" }).getAttribute("href"), paper.map);
+  assert.equal(await card.getByRole("link", { name: "example/toy-paper" }).getAttribute("href"), `https://github.com/example/toy-paper/tree/${paper.commit}`);
+  assert.match(await pg.locator("#p-example-toy-unmapped").textContent(), /Listed without a map/);
+  assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+});
+
 const plain = pages.find((p) => !audited(p) && p.index.claims.length);
 await check(`a paper with no audit (${plain?.slug})`, async (pg) => {
   assert.ok(plain, "no listed paper without an audit has statements found in its PDF");
@@ -877,6 +919,7 @@ server.close();
 versionedServer.close();
 oneServer.close();
 summarisedServer.close();
+fs.rmSync(sky_site, { recursive: true, force: true });
 mappedServer.close();
 fs.rmSync(mapped_site, { recursive: true, force: true });
 fs.rmSync(versioned_site, { recursive: true, force: true });
