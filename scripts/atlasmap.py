@@ -158,7 +158,8 @@ def plural(n: int, one: str, many: str) -> str:
 def html(rec: dict | None, reader: str, author: str | None = None) -> str:
     """The map on one audit's line of the paper's page (`reader` opens that audit, by
     `author`): nothing when the audit lists no map; why, when it cannot be shown; else the
-    descriptor's counts, linked to the Map view, with where they were read."""
+    descriptor's counts, linked to the Map view, and a link to the map document itself, so that
+    an agent can read its measures without a browser, with where they were read."""
     if not rec:
         return ""
     if rec.get("state") != "loaded":
@@ -170,10 +171,12 @@ def html(rec: dict | None, reader: str, author: str | None = None) -> str:
               f'of <code>{e(rec["repository"])}</code>' if rec.get("repository") else "",
               f'at commit <code>{e(str(rec["commit"])[:12])}</code>,',
               f'release <code>{e(rec["release"])}</code>']
+    # The map document is linked only when it was checked against its audit.
     return ('\n<div class="map small"><p><a href="' + e(view_url(reader, rec["release"]))
-            + f'">Map: {e(counts)}</a>.</p>'
+            + f'">Map: {e(counts)}</a> · <a href="{e(rec["url"])}" type="application/json" '
+            f'data-map-data>map data (<code>{e(SCHEMA)}</code>)</a>.</p>'
             '<p class="muted">What each declaration\'s Lean uses, as the audit records it; '
             'not evidence about the paper.</p>'
             f'<details><summary>Source</summary>Counts from <a href="{e(rec["descriptor"])}">'
-            f'its descriptor</a>, checked against {" ".join(s for s in source if s)}'
-            f' (<code>{e(SCHEMA)}</code>).</details></div>')
+            f'its descriptor</a>, checked against {" ".join(s for s in source if s)}.'
+            '</details></div>')

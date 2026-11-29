@@ -13,6 +13,13 @@ The tool runs locally in a Lean project. The reader supports LaTeX, PDFs and pub
 - [Reviewing](https://github.com/cgarryZA/MachineChecked/blob/main/docs/REVIEWING.md): recording whether a Lean statement matches the paper
 - [Evidence policy](https://github.com/cgarryZA/MachineChecked/blob/main/docs/EVIDENCE_POLICY.md): what each check establishes
 
+## Maps of formalisations
+
+- An audit may carry a map of its formalisation: the document `machinechecked/atlas@1` at `data/atlas.json` in the audit's directory (statements and docstrings in `machinechecked/atlas-text@1`, the file its `text` names), listed in the audit's descriptor (`audit.json`) under `map` with its numbers of declarations and dependencies.
+- Per declaration it gives its name, kind and module, what it uses and what uses it (`edges`), how many declarations it rests on (`depends_on`) and how many rest on it (`depended_on_by`): [its fields](https://github.com/cgarryZA/MachineChecked/blob/main/docs/DATA_MODEL.md).
+- An edge says that Lean's term for one declaration mentions another. The map is not evidence about the paper.
+- A paper's page on machinechecked.org links each audit's map document beside the link that opens its Map view.
+
 ## Try it
 
 - [Demo](https://machinechecked.org/demo/): a synthetic paper with a printed claim refuted in Lean and a corrected one proved

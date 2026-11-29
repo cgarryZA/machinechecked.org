@@ -21,12 +21,14 @@ keeps its link. An audit without a summary is shown as before.
 
 An audit whose descriptor (`audit.json`) lists a map of its formalisation (`map`,
 `machinechecked/atlas@1`) has a line under its link: "Map: 5,400 declarations, 29,000
-dependencies", the counts as the descriptor lists them, linked to the audit's Map view. The
+dependencies", the counts as the descriptor lists them, linked to the audit's Map view, and a
+link to the map document itself, so that an agent can read its measures without a browser
+(`llms.txt` says where an audit's map is and what an edge means). The
 site checks them against the map document on the audit's host, which must name the audit's
 release, project commit and repository; a map that does not is marked incompatible, with why,
 and its counts are not shown. The snapshot records where each count was read. The map shows what
 each declaration's Lean uses; it is not evidence about the paper. An audit without a map has no
-line.
+line. The map is a view of a paper's page, not a page, so the sitemap does not list it.
 
 A paper version with audits from several repositories opens on the audit of the most-starred
 repository (GitHub star counts, read when the site builds; the registry's order when GitHub does

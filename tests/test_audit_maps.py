@@ -248,3 +248,52 @@ def test_the_map_line_is_in_the_pages_plain_html_and_the_snapshot_keeps_its_sour
     assert [a.get("map") for a in built["papers"]["curated:toy-map"][0]["audits"]] == [
         {"state": "loaded", "declarations": 30, "dependencies": 42}, None,
         {"state": "incompatible"}]
+
+
+# -- for agents: the map's data, llms.txt and the sitemap --------------------------------------
+
+@needs_map_support
+def test_a_mapped_audit_links_its_map_document_and_others_do_not(served):
+    p = paper(MAPPED, NO_MAP, OTHER)
+    loaded(p)
+    with_map, without, other = (line(p, n) for n in range(3))
+    assert with_map.count("data-map-data") == 1
+    assert (f'<a href="{MAPPED}data/atlas.json" type="application/json" data-map-data>'
+            f'map data (<code>{atlasmap.SCHEMA}</code>)</a>') in with_map
+    assert "data-map-data" not in without and "atlas.json" not in without
+    assert "data-map-data" not in other
+
+
+def test_llms_txt_says_where_an_audits_map_is_and_what_an_edge_means(tmp_path, monkeypatch,
+                                                                     served):
+    text = (ROOT / "llms.txt").read_text()
+    section = text.split("## Maps of formalisations", 1)[1].split("\n## ", 1)[0]
+    for said in (atlasmap.SCHEMA, "machinechecked/atlas-text@1", "`data/atlas.json`",
+                 "(`audit.json`) under `map`", "`depends_on`", "`depended_on_by`",
+                 "Lean's term for one declaration mentions another",
+                 "not evidence about the paper", "links each audit's map document"):
+        assert said in section
+    assert "dead" not in section.lower()
+    known = atlasmap.support()
+    if known:
+        entry = known["entry"]["properties"]
+        assert entry["data"]["const"] == "data/atlas.json"
+        assert {"declarations", "dependencies"} <= set(known["entry"]["required"])
+    prepare.prepare(registry(tmp_path, paper(MAPPED)), tmp_path / "snapshot", None,
+                    log=lambda m: None)
+    no_network(monkeypatch)
+    build.build(tmp_path / "out", reader(tmp_path), tmp_path / "snapshot")
+    assert (tmp_path / "out" / "llms.txt").read_text() == text
+
+
+def test_the_sitemap_is_the_same_with_and_without_a_map(tmp_path, monkeypatch, served):
+    maps = {}
+    for name, url in (("with", MAPPED), ("without", NO_MAP)):
+        prepare.prepare(registry(tmp_path / name, paper(url)), tmp_path / name / "snapshot",
+                        None, log=lambda m: None)
+    no_network(monkeypatch)
+    for name in ("with", "without"):
+        build.build(tmp_path / name / "out", reader(tmp_path / name), tmp_path / name / "snapshot")
+        maps[name] = (tmp_path / name / "out" / "sitemap.xml").read_text()
+    assert maps["with"] == maps["without"]
+    assert "atlas" not in maps["with"] and "/map" not in maps["with"]
