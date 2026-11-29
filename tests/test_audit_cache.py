@@ -6,6 +6,7 @@ MachineChecked's checks is dropped and read afresh; what a build did not use is 
 
 The audit is the map fixture (`fixtures/map-audit/mapped/`), served from a copy at its address."""
 
+import datetime
 import json
 import shutil
 import sys
@@ -49,28 +50,26 @@ def host(tmp_path, monkeypatch):
     return {"root": root, "asked": asked}
 
 
+class AtNoon(datetime.datetime):
+    """The clock of every build here. The site records the minute each audit was read (in
+    `build.json` and in a paper's data), so two builds compare whole only at the same minute."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 11, 29, 12, 0, tzinfo=tz)
+
+
 def run(tmp_path, name, cache, monkeypatch):
-    """A build: prepare (with the audit cache `cache`) and render; the requests to the audit's
-    host, the snapshot and the site's files."""
-    snap = prepare.prepare(registry(tmp_path / name, PAPER), tmp_path / name / "snapshot", None,
-                           log=lambda m: None, previous={}, audit_cache=cache)
+    """A build at noon: prepare (with the audit cache `cache`) and render; the snapshot and the
+    site's files."""
+    with monkeypatch.context() as m:
+        m.setattr(datetime, "datetime", AtNoon)
+        snap = prepare.prepare(registry(tmp_path / name, PAPER), tmp_path / name / "snapshot",
+                               None, log=lambda m: None, previous={}, audit_cache=cache)
     with monkeypatch.context() as m:
         no_network(m)
         build.build(tmp_path / name / "out", reader(tmp_path / name), tmp_path / name / "snapshot")
     return snap, tree(tmp_path / name / "out")
-
-
-def without_read_times(files: dict) -> dict:
-    """The site's files with the times of the reads (in `build.json`) left out: two builds read
-    at different times."""
-    out = dict(files)
-    b = json.loads(out["build.json"])
-    for listings in b["papers"].values():
-        for f in listings:
-            for a in f.get("audits", []):
-                a.pop("read_at", None)
-    out["build.json"] = json.dumps(b, sort_keys=True).encode()
-    return out
 
 
 def audit_requests(asked):
@@ -90,9 +89,8 @@ def test_a_second_build_takes_the_audits_files_from_what_it_kept(tmp_path, monke
                                                     "data/index.json", "data/index.json"]
     assert claims.KEPT == {"audit.example": {"audits": 1, "files": len(fresh) - 4}}
     # The same site as from the fresh read.
-    assert without_read_times(site_one) == without_read_times(site_two)
+    assert site_one == site_two
     a, b = (s["audits"]["curated:toy-map"]["example/toy-map"] for s in (first, second))
-    a.pop("read_at"), b.pop("read_at")
     assert a == b
 
 
@@ -119,8 +117,10 @@ def test_a_kept_copy_that_fails_a_check_is_read_afresh(tmp_path, monkeypatch, ho
     decl.write_text(json.dumps({"spoilt": True}))
     host["asked"].clear()
     logged = []
-    snap = prepare.prepare(registry(tmp_path / "two", PAPER), tmp_path / "two" / "snapshot",
-                           None, log=logged.append, previous={}, audit_cache=cache)
+    with monkeypatch.context() as m:
+        m.setattr(datetime, "datetime", AtNoon)
+        snap = prepare.prepare(registry(tmp_path / "two", PAPER), tmp_path / "two" / "snapshot",
+                               None, log=logged.append, previous={}, audit_cache=cache)
     assert snap["audits"]["curated:toy-map"]["example/toy-map"]["state"] == "loaded"
     assert any("failed a check" in m for m in logged)
     assert len(audit_requests(host["asked"])) >= fresh
@@ -128,7 +128,7 @@ def test_a_kept_copy_that_fails_a_check_is_read_afresh(tmp_path, monkeypatch, ho
     with monkeypatch.context() as m:
         no_network(m)
         build.build(tmp_path / "two" / "out", reader(tmp_path / "two"), tmp_path / "two" / "snapshot")
-    assert without_read_times(site_one) == without_read_times(tree(tmp_path / "two" / "out"))
+    assert site_one == tree(tmp_path / "two" / "out")
 
 
 def test_without_a_cache_every_build_reads_in_full(tmp_path, monkeypatch, host):
