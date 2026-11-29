@@ -10,7 +10,8 @@ repository. It writes them to a directory:
                       paper's statements or why its PDF was not read (and, for a paper shown
                       at the arXiv versions its audits pin, each version's), each audit as
                       loaded or why it was not (a loaded one with its semantic summary,
-                      `summary.read`, when it exports one), what the follow check compares
+                      `summary.read`, when it exports one, and its map with where each count
+                      was read, `atlasmap.read`, when its descriptor lists one), what the follow check compares
                       (`follow.json`), and the GitHub star count of each repository with an
                       audit (`stars`, None when GitHub did not answer), which orders a paper's
                       audits

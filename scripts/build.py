@@ -170,8 +170,8 @@ def label_audits(p: dict, audits: dict) -> None:
     """Give each registered audit of `p` what its load gave (`claims.audits_for` keys a
     repository's n-th audit `<repository>@<n>`): its `state`; for a loaded audit, the version
     it pins (`version_id`, `version_label`), its `release`, the project commit it audits and its
-    semantic summary when it exports one (`semantic`, `summary.read`); for one that failed to
-    load, why (`detail`). Each audit keeps its own state and summary, so that one that failed is
+    semantic summary when it exports one (`semantic`, `summary.read`) and its map when its
+    descriptor lists one (`map`, `atlasmap.read`); for one that failed to load, why (`detail`). Each audit keeps its own state and summary, so that one that failed is
     reported even when another audit of the same repository is the one shown, and no audit
     shows another's counts."""
     from papers import FAILED
@@ -193,6 +193,8 @@ def label_audits(p: dict, audits: dict) -> None:
                 a["commit"] = got["commit"]
             if isinstance(got.get("semantic"), dict):
                 a["semantic"] = got["semantic"]
+            if isinstance(got.get("map"), dict):
+                a["map"] = got["map"]
 
 
 def pinned_versions(audits: dict) -> dict:
@@ -484,7 +486,8 @@ def provenance(out: Path, ps: list[dict], package: str) -> dict:
     the reader's files, and per paper each listing's commit, the audit release its page showed
     (`audit`) and every registered audit's state (`audits`: its address and `state`, and the
     release and commit it was loaded at, or why it did not load; and, for one that exports a
-    semantic summary, the summary's `state` and `digest`)."""
+    semantic summary, the summary's `state` and `digest`; for one whose descriptor lists a map,
+    the map's `state` and counts)."""
     import os
     digest = hashlib.sha256()
     for f in sorted((out / "read").rglob("*")):
@@ -499,7 +502,11 @@ def provenance(out: Path, ps: list[dict], package: str) -> dict:
                                                   **({"semantic": {k: a["semantic"][k] for k in
                                                                    ("state", "digest")
                                                                    if k in a["semantic"]}}
-                                                     if a.get("semantic") else {})}
+                                                     if a.get("semantic") else {}),
+                                                  **({"map": {k: a["map"][k] for k in
+                                                              ("state", "declarations",
+                                                               "dependencies") if k in a["map"]}}
+                                                     if a.get("map") else {})}
                                                  for a in f["audits"]]}
                                      if f.get("audits") else {})}
                                  for f in p["formalisations"]] for p in ps}}

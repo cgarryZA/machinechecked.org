@@ -1,0 +1,41 @@
+{
+ "author": "A. Author",
+ "created": "2026-11-29T04:45:03+00:00",
+ "data": "data/index.json",
+ "formalisation": {
+  "commit": "bd3779c78db619a13b3c48a190e35abd4839c8cb",
+  "repository": "example/toy-map",
+  "repository_private": false,
+  "toolchain": "leanprover/lean4:v4.32.0"
+ },
+ "issues": null,
+ "map": {
+  "data": "data/atlas.json",
+  "declarations": 30,
+  "dependencies": 42,
+  "layout": "atlas-layout@3",
+  "release": "r-15ceffdcc8fa",
+  "text": "data/atlas-text.json"
+ },
+ "papers": [
+  {
+   "id": null,
+   "key": "T",
+   "paper_version": {
+    "checked": false,
+    "id": "https://paper.example/toy-map.pdf",
+    "kind": "published",
+    "label": "Published version",
+    "revision": null
+   },
+   "revision": "bd3779c78db619a13b3c48a190e35abd4839c8cb",
+   "title": "A Toy Paper on Even and Triangular Numbers",
+   "url": "https://paper.example/toy-map.pdf",
+   "version": null
+  }
+ ],
+ "release": "r-15ceffdcc8fa",
+ "schema": "machinechecked/audit@1",
+ "site_url": null,
+ "tool": "machinechecked"
+}
