@@ -593,7 +593,7 @@ await check("every string of an audit's map is shown as text", async (pg) => {
   await card.waitFor();
   await card.getByText("<script>", { exact: false }).first().waitFor();
   assert.match(await card.innerText(), /<script>document\.title = "doc ran"<\/script>/);
-  await pg.getByRole("button", { name: "Clusters" }).click();
+  await pg.getByRole("button", { name: "Clusters", exact: true }).click();
   await pg.locator("#pop-clusters").getByText(label, { exact: false }).first().waitFor();
   // The label as table text too.
   await pg.keyboard.press("Escape");
@@ -750,7 +750,7 @@ await check("the map at phone width: a bar of controls, the card a bottom sheet,
   assert.equal(await pg.locator(".pop:visible").count(), 0);
   assert.ok(await sideways());
   // A panel opens over the map, inside the screen.
-  await pg.getByRole("button", { name: "Clusters" }).click();
+  await pg.getByRole("button", { name: "Clusters", exact: true }).click();
   await pg.locator("#pop-clusters").waitFor();
   assert.ok(await sideways());
   // The declaration's card is a sheet along the bottom of the screen.
