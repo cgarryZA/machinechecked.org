@@ -49,16 +49,65 @@ def audit_versions(audits: dict) -> dict:
     return out
 
 
+def previous_build(log=print) -> dict:
+    """What the deployed site's last build read of each audit (its `/build.json`), by address:
+    `{state, release, commit, read_at}`. Empty when it cannot be read: the site's own data, read
+    once per build."""
+    import build
+    import claims
+    try:
+        b = json.loads(claims.fetch(build.ORIGIN + "/build.json", 5_000_000))
+    except (OSError, ValueError) as e:
+        log(f"the previous build's record was not read ({e})")
+        return {}
+    out = {}
+    for listings in (b.get("papers") or {}).values() if isinstance(b, dict) else []:
+        for f in listings if isinstance(listings, list) else []:
+            for a in f.get("audits") or [] if isinstance(f, dict) else []:
+                if isinstance(a, dict) and isinstance(a.get("url"), str):
+                    out[a["url"]] = {k: a.get(k) for k in ("state", "release", "commit",
+                                                         "read_at", "last_read")}
+    return out
+
+
+def keep(rec: dict, previous: dict) -> dict:
+    """An audit that could not be read now because its host refused for now (`refused`), listed
+    as the previous build last read it: still unavailable in this build, with nothing of it shown
+    (no claim, count or status), but saying so plainly with the time and release of the last
+    read (`last_read`), so that its page keeps saying it exists and links it. Any other audit
+    is returned as it is."""
+    if rec.get("state") != "unavailable" or not rec.get("refused"):
+        return rec
+    before = previous.get(rec.get("url")) or {}
+    last = before.get("last_read") if isinstance(before.get("last_read"), dict) else None
+    if before.get("state") == "loaded":
+        # A build before read times were recorded gives none.
+        last = {"at": before.get("read_at") if isinstance(before.get("read_at"), str) else None,
+                "release": before.get("release"), "commit": before.get("commit")}
+    if not last:
+        return rec
+    when = (f"at {last['at'].replace('T', ' ').replace('+00:00', ' UTC')}" if last.get("at")
+            else "by an earlier build of this site, at a time it did not record")
+    rel = f", release {last['release']}" if last.get("release") else ""
+    return {**rec, "last_read": last,
+            "detail": f"Could not be read in this build: its host answered {rec['detail']}. It was "
+                      f"last read {when}{rel}; it is shown again when it is read again."}
+
+
 def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool = False,
-            offline: bool = False, log=print) -> dict:
+            offline: bool = False, log=print, previous: dict | None = None) -> dict:
     """Write the snapshot to `out` (replacing it) and return it. With `offline`, nothing is
     fetched: every PDF and audit is recorded as not read in this snapshot."""
     import build
     import claims
     import follow as fl
     import papers
+    import datetime
     ps = papers.load(registry)
     used = fl.resolve(ps, log=log) if follow and not offline else {}
+    if previous is None:
+        previous = {} if offline else previous_build(log=log)
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")
     if out.exists():
         import shutil
         shutil.rmtree(out)
@@ -87,7 +136,11 @@ def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool =
                 found_versions[p["id"]] = {
                     v["id"]: claims.claims_for(p, claims_cache, log=log, version=v["number"])
                     for v in build.pinned_versions(loaded).values() if v.get("number")}
-        for repo, a in loaded.items():
+        for repo, a in list(loaded.items()):
+            # When each audit was read; one its host refused for now is kept as last read.
+            if a.get("state") == "loaded":
+                a["read_at"] = now
+            loaded[repo] = a = keep(a, previous)
             for edition, raw in a.pop("pdfs", {}).items():
                 (out / "pdfs" / f"{edition}.pdf").write_bytes(raw)
                 a.setdefault("pdf_files", []).append(edition)
@@ -144,6 +197,9 @@ def main() -> None:
     states = [a["state"] for loaded in snap["audits"].values() for a in loaded.values()]
     print(f"snapshot written to {args.out}: {len(snap['registry'])} paper(s), "
           f"{states.count('loaded')} of {len(states)} audit(s) loaded")
+    import claims
+    print("requests per host: " + ", ".join(f"{h} {n}" for h, n in
+                                            sorted(claims.REQUESTS.items())))
 
 
 if __name__ == "__main__":

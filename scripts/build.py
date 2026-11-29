@@ -180,10 +180,14 @@ def label_audits(p: dict, audits: dict) -> None:
             got = audits.get(f["repository"] if n == 1 else f"{f['repository']}@{n}") or {}
             if got.get("state") in FAILED:
                 a["state"], a["detail"] = got["state"], str(got.get("detail") or "")
+                if isinstance(got.get("last_read"), dict):
+                    a["last_read"] = got["last_read"]
                 continue
             if got.get("state") != "loaded":
                 continue
             a["state"] = "loaded"
+            if isinstance(got.get("read_at"), str):
+                a["read_at"] = got["read_at"]
             pv = got.get("paper_version")
             if pv and pv.get("label"):
                 a["version_label"], a["version_id"] = pv["label"], pv["id"]
@@ -497,7 +501,8 @@ def provenance(out: Path, ps: list[dict], package: str) -> dict:
     deployment is visible: the site's commit, the pinned and installed MachineChecked, a digest of
     the reader's files, and per paper each listing's commit, the audit release its page showed
     (`audit`) and every registered audit's state (`audits`: its address and `state`, and the
-    release and commit it was loaded at, or why it did not load; and, for one that exports a
+    release and commit it was loaded at and when (`read_at`), or why it did not load (and,
+    for one its host refused for now, when it was last read, `last_read`); and, for one that exports a
     semantic summary, the summary's `state` and `digest`; for one whose descriptor lists a map,
     the map's `state` and counts)."""
     import os
@@ -510,7 +515,9 @@ def provenance(out: Path, ps: list[dict], package: str) -> dict:
             "papers": {p["id"]: [{"repository": f["repository"], "commit": f["commit"],
                                   **({"audit": f["audit_state"]} if f.get("audit_state") else {}),
                                   **({"audits": [{**{k: a[k] for k in ("url", "state", "release",
-                                                                      "commit", "detail") if k in a},
+                                                                      "commit", "detail",
+                                                                      "read_at", "last_read")
+                                                     if k in a},
                                                   **({"semantic": {k: a["semantic"][k] for k in
                                                                    ("state", "digest")
                                                                    if k in a["semantic"]}}

@@ -35,32 +35,122 @@ def pdf_address(paper: dict, version: str | None = None) -> str | None:
     return links.get("pdf")
 
 
-RETRIES = 4  # further attempts after a transient failure, waiting 1, 2, 4 and 8 seconds
+# A transient failure (rate limiting, a server error, a dropped or timed-out connection) is
+# retried after these waits, in seconds: about a minute in all. A host that says when to come
+# back (`Retry-After`, in seconds or as a date) is waited for instead, up to RETRY_AFTER_MAX;
+# one that asks for longer is not retried.
+RETRY_WAITS = (2, 4, 8, 16, 32)
+RETRY_AFTER_MAX = 120
+# The pace of requests to one host: at most HOST_IN_FLIGHT at once, starting at least HOST_GAP
+# seconds apart. An audit is hundreds of files on one host, read by several threads.
+HOST_IN_FLIGHT = 4
+HOST_GAP = 0.1
+# What a build asked of each host (`prepare.py` reports it).
+REQUESTS: dict[str, int] = {}
+
+_sleep, _clock = time.sleep, time.monotonic
 
 
 def _transient(e: OSError) -> bool:
     """A failure worth retrying: rate limiting, a server error, a dropped or timed-out
-    connection. A host answering a burst of requests (an audit's hundreds of files) with 503
-    is the common case."""
+    connection. A host answering a burst of requests (an audit's hundreds of files) with 429 or
+    503 is the common case."""
     if isinstance(e, urllib.error.HTTPError):
         return e.code == 429 or e.code >= 500
     return True
 
 
+def refused_for_now(e: BaseException) -> bool:
+    """Whether a read failed because the host was busy or broken for now (rate limiting, a server
+    error, a timeout), rather than because what was asked for is not there."""
+    import socket
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 429 or e.code >= 500
+    if isinstance(e, urllib.error.URLError):
+        return isinstance(e.reason, (TimeoutError, socket.timeout))
+    return isinstance(e, (TimeoutError, socket.timeout))
+
+
+def retry_after(e: OSError) -> float | None:
+    """The wait a refusal asks for (`Retry-After`, seconds or an HTTP date), in seconds; None
+    when it names none."""
+    import email.utils
+    value = e.headers.get("Retry-After") if isinstance(e, urllib.error.HTTPError) and e.headers \
+        else None
+    if not value:
+        return None
+    value = value.strip()
+    if value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    import datetime as _dt
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=_dt.timezone.utc)
+    return max(0.0, (when - _dt.datetime.now(_dt.timezone.utc)).total_seconds())
+
+
+class _Host:
+    """The pace of requests to one host: a bounded number at once, spaced, and held back as a
+    whole while the host has asked to be left alone."""
+
+    def __init__(self):
+        import threading
+        self.slots = threading.BoundedSemaphore(HOST_IN_FLIGHT)
+        self.lock = threading.Lock()
+        self.next = 0.0
+
+    def wait_turn(self):
+        with self.lock:
+            now = _clock()
+            start = max(now, self.next)
+            self.next = start + HOST_GAP
+        if start > now:
+            _sleep(start - now)
+
+    def hold(self, seconds: float):
+        with self.lock:
+            self.next = max(self.next, _clock() + seconds)
+
+
+_hosts: dict[str, _Host] = {}
+
+
+def _host(url: str) -> _Host:
+    from urllib.parse import urlsplit
+    name = urlsplit(url).netloc.lower()
+    REQUESTS[name] = REQUESTS.get(name, 0) + 1
+    if name not in _hosts:
+        _hosts[name] = _Host()
+    return _hosts[name]
+
+
 def fetch(url: str, limit: int = 100_000_000, headers: dict | None = None) -> bytes:
     """The bytes at `url`, at most `limit` of them; the site's one way of reading the network
-    (besides discovery). A transient failure is retried. Raises OSError when it cannot,
-    ValueError when the answer is too large."""
+    (besides discovery). Requests to one host are paced; a transient failure is retried, as
+    long as a refusal's `Retry-After` asks (up to RETRY_AFTER_MAX), else after RETRY_WAITS.
+    Raises OSError when it cannot, ValueError when the answer is too large."""
     req = urllib.request.Request(url, headers={**UA, **(headers or {})})
-    for attempt in range(RETRIES + 1):
+    host = _host(url)
+    for attempt in range(len(RETRY_WAITS) + 1):
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                data = r.read(limit + 1)
+            with host.slots:
+                host.wait_turn()
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    data = r.read(limit + 1)
             break
         except OSError as e:
-            if attempt == RETRIES or not _transient(e):
+            if attempt == len(RETRY_WAITS) or not _transient(e):
                 raise
-            time.sleep(2 ** attempt)
+            asked = retry_after(e)
+            if asked is not None and asked > RETRY_AFTER_MAX:
+                raise
+            wait = asked if asked is not None else RETRY_WAITS[attempt]
+            # The whole host waits, not only this request: its other files would be refused too.
+            host.hold(wait)
+            _sleep(wait)
     if len(data) > limit:
         raise ValueError(f"{url}: larger than {limit} bytes")
     return data
@@ -186,6 +276,10 @@ def audits_for(paper: dict, log=print) -> dict:
             except (OSError, ValueError, KeyError, TypeError) as e:
                 state = "unavailable" if isinstance(e, OSError) else "incompatible"
                 rec = {"state": state, "detail": str(e), "url": a["url"]}
+                # Refused for now (rate limited, a server error, a timeout): `prepare.keep`
+                # keeps listing an audit the previous build read.
+                if refused_for_now(e):
+                    rec["refused"] = True
                 log(f"{paper['id']}: audit {state}: {e}")
             # The summary never changes whether its audit loaded.
             semantic = summary.read(seen.get("index"), rec, f["repository"],
