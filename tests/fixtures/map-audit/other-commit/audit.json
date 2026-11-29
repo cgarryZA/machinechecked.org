@@ -1,6 +1,6 @@
 {
  "author": "A. Author",
- "created": "2026-11-29T04:45:03+00:00",
+ "created": "2026-11-29T07:20:27+00:00",
  "data": "data/index.json",
  "formalisation": {
   "commit": "bd3779c78db619a13b3c48a190e35abd4839c8cb",
@@ -14,7 +14,7 @@
   "declarations": 30,
   "dependencies": 42,
   "layout": "atlas-layout@3",
-  "release": "r-15ceffdcc8fa",
+  "release": "r-e03f3a4a4d0d",
   "text": "data/atlas-text.json"
  },
  "papers": [
@@ -34,7 +34,7 @@
    "version": null
   }
  ],
- "release": "r-15ceffdcc8fa",
+ "release": "r-e03f3a4a4d0d",
  "schema": "machinechecked/audit@1",
  "site_url": null,
  "tool": "machinechecked"
