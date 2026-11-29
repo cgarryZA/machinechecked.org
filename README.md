@@ -71,7 +71,7 @@ author, repository and commit. Choosing one repository shows only its audit.
 ```sh
 pip install "machinechecked==$(cat TOOL_VERSION)"   # or, for a commit: "machinechecked @ git+https://github.com/cgarryZA/MachineChecked@<commit>"
 python3 scripts/build.py --check-package             # the installed package is the pinned one
-python3 scripts/prepare.py --out .cache/snapshot --claims-cache .cache/claims [--follow]   # or --offline
+python3 scripts/prepare.py --out .cache/snapshot --claims-cache .cache/claims --audit-cache .cache/audits [--follow]   # or --offline
 python3 scripts/build.py --snapshot .cache/snapshot --out _site
 npm install --no-save playwright@1.56.1 && node tests/site.test.mjs _site
 ```
@@ -205,6 +205,16 @@ page says it could not be read in this build, when and at which release it was l
 that it is shown again when it is read again; nothing of it (claims, counts, statuses) is shown
 until then. `/build.json` records when each audit was read (`read_at`) and, for one kept this
 way, its last read (`last_read`). `prepare.py` prints the number of requests made to each host.
+
+A build keeps what it read of each audit (`--audit-cache`, kept between builds by the Actions
+cache), by the audit's address and publication: its release, project commit, paper, data path
+and when its descriptor was written. A later build reads the audit's descriptor and index
+afresh, and takes its other files from what was kept while that publication is the same, so an
+unchanged audit costs its host four requests instead of thousands. MachineChecked checks the
+kept files as it checks a fresh read (each declaration and expansion by its digest, each claim
+against the fresh index, the PDF by its hash); a kept copy that fails is dropped and the audit
+read afresh, and a new publication is read in full. What a build did not use is removed.
+`prepare.py` prints, per host, the audits and files it took from what was kept.
 
 ## Release
 

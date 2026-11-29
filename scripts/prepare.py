@@ -20,8 +20,13 @@ repository. It writes them to a directory:
 Rendering the same snapshot again gives the same site, without the network. A fetch that fails
 is recorded as that failure, never as an absent audit or a status.
 
+With `--audit-cache`, what a build reads of each audit is kept there, by the audit's address
+and publication, and a later build takes an audit's files (all but its descriptor and index,
+which say which publication it is at) from it while the publication is the same; MachineChecked
+checks them as it checks a fresh read. What a build did not use is removed.
+
 Usage: python3 scripts/prepare.py --out .cache/snapshot --claims-cache .cache/claims [--follow]
-       [--offline]
+       [--audit-cache .cache/audits] [--offline]
 """
 
 from __future__ import annotations
@@ -95,7 +100,8 @@ def keep(rec: dict, previous: dict) -> dict:
 
 
 def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool = False,
-            offline: bool = False, log=print, previous: dict | None = None) -> dict:
+            offline: bool = False, log=print, previous: dict | None = None,
+            audit_cache: Path | None = None) -> dict:
     """Write the snapshot to `out` (replacing it) and return it. With `offline`, nothing is
     fetched: every PDF and audit is recorded as not read in this snapshot."""
     import build
@@ -108,6 +114,7 @@ def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool =
     if previous is None:
         previous = {} if offline else previous_build(log=log)
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")
+    used_kept: set = set()
     if out.exists():
         import shutil
         shutil.rmtree(out)
@@ -126,7 +133,7 @@ def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool =
                        "detail": "This build did not load the audit."}
                       for f in p["formalisations"] for n, a in enumerate(f.get("audits", []), 1)}
         else:
-            loaded = claims.audits_for(p, log=log)
+            loaded = claims.audits_for(p, log=log, kept=audit_cache, used=used_kept)
             used.update(audit_versions(loaded))
             # A paper whose audits pin several versions has a page per version, and so has one
             # whose audits pin one version and read another PDF than its own (`build.own_version`):
@@ -151,6 +158,9 @@ def prepare(registry: Path, out: Path, claims_cache: Path | None, follow: bool =
             for f in p["formalisations"]:
                 if f.get("audits") and f["repository"] not in counts:
                     counts[f["repository"]] = claims.stars(f["repository"])
+    # What is kept of each audit is what this build used: the rest is removed.
+    if audit_cache is not None and not offline:
+        claims.prune_kept(audit_cache, used_kept)
     snap = {"schema": SCHEMA, "registry": ps, "found": found, "found_versions": found_versions,
             "audits": audits, "follow": used, "stars": counts}
     (out / "snapshot.json").write_text(json.dumps(snap, sort_keys=True), encoding="utf-8")
@@ -187,19 +197,26 @@ def main() -> None:
                    "poppler), caching the results here")
     a.add_argument("--follow", action="store_true",
                    help="show listings that follow a branch at its current commit (asks GitHub)")
+    a.add_argument("--audit-cache", help="keep what is read of each audit here, and take an "
+                   "audit's files from it while the audit's publication is the same")
     a.add_argument("--offline", action="store_true",
                    help="fetch nothing; record every PDF and audit as not read")
     args = a.parse_args()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     snap = prepare(ROOT / "registry", Path(args.out).resolve(),
                    Path(args.claims_cache).resolve() if args.claims_cache else None,
-                   args.follow, args.offline)
+                   args.follow, args.offline,
+                   audit_cache=Path(args.audit_cache).resolve() if args.audit_cache else None)
     states = [a["state"] for loaded in snap["audits"].values() for a in loaded.values()]
     print(f"snapshot written to {args.out}: {len(snap['registry'])} paper(s), "
           f"{states.count('loaded')} of {len(states)} audit(s) loaded")
     import claims
     print("requests per host: " + ", ".join(f"{h} {n}" for h, n in
                                             sorted(claims.REQUESTS.items())))
+    if claims.KEPT:
+        print("taken from what earlier builds kept: " + ", ".join(
+            f"{h} {k['audits']} audit(s) whole, {k['files']} file(s)"
+            for h, k in sorted(claims.KEPT.items())))
 
 
 if __name__ == "__main__":

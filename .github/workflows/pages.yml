@@ -35,9 +35,15 @@ jobs:
           path: .cache/claims
           key: claims-${{ hashFiles('TOOL_VERSION', 'registry/**/*.json') }}
           restore-keys: claims-
+      - name: What earlier builds read of each audit, by its publication
+        uses: actions/cache@v4
+        with:
+          path: .cache/audits
+          key: audits-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: audits-
       - run: pip install pytest && python -m pytest -q tests
       - name: Read the papers, followed branches and audits (the only network step)
-        run: python scripts/prepare.py --out .cache/snapshot --claims-cache .cache/claims --follow
+        run: python scripts/prepare.py --out .cache/snapshot --claims-cache .cache/claims --audit-cache .cache/audits --follow
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Render the site from that snapshot

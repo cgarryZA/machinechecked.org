@@ -16,8 +16,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -238,7 +240,78 @@ def claims_for(paper: dict, cache: Path, log=print, version: str | None = None) 
     return out
 
 
-def audits_for(paper: dict, log=print) -> dict:
+class Kept:
+    """What a build read of one audit's publication, kept between builds under `root` (the
+    Actions cache: `.cache/audits`), so that a build reads an audit's files again only when it
+    is published again. Keyed by the audit's address and its publication (`follow.publication`:
+    release, project commit, paper, data path and when the descriptor was written), which
+    names the same files. The descriptor and the index are never taken from it: they are read
+    afresh, and they say which publication the audit is at. Everything taken from it is checked
+    by MachineChecked as a fresh read would be."""
+
+    def __init__(self, root: Path, audit: str):
+        self.root, self.base = root, audit.rstrip("/") + "/"
+        self.dir = None
+        self.taken = self.fetched = 0
+
+    @staticmethod
+    def _key(*parts: str) -> str:
+        return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:24]
+
+    def open(self, publication: str | None) -> None:
+        self.dir = (self.root / self._key(self.base) / self._key(publication)) if publication \
+            else None
+
+    def _path(self, url: str) -> Path | None:
+        rel = url[len(self.base):] if url.startswith(self.base) else None
+        if self.dir is None or not rel or not re.fullmatch(r"[A-Za-z0-9._/-]+", rel) or \
+                any(part in ("", ".", "..") for part in rel.split("/")):
+            return None
+        return self.dir / "files" / rel
+
+    def get(self, url: str, limit: int) -> bytes | None:
+        p = self._path(url)
+        if p is None or not p.is_file() or p.stat().st_size > limit:
+            return None
+        self.taken += 1
+        return p.read_bytes()
+
+    def put(self, url: str, raw: bytes) -> None:
+        self.fetched += 1
+        p = self._path(url)
+        if p is None:
+            return
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + f".{os.getpid()}.{threading.get_ident()}.part")
+        tmp.write_bytes(raw)
+        os.replace(tmp, p)
+
+    def drop(self) -> None:
+        import shutil
+        if self.dir is not None:
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+
+# What a build took from kept audits: per host, the audits read without any of their files
+# fetched again (besides descriptor and index), and the files taken (`prepare.py` reports it).
+KEPT: dict[str, dict] = {}
+
+
+def prune_kept(root: Path, used: set[Path]) -> None:
+    """Remove every kept publication this build did not use, so that what is kept does not
+    grow."""
+    import shutil
+    if not root.is_dir():
+        return
+    for audit in root.iterdir():
+        for pub in audit.iterdir() if audit.is_dir() else []:
+            if pub not in used:
+                shutil.rmtree(pub, ignore_errors=True)
+        if audit.is_dir() and not any(audit.iterdir()):
+            audit.rmdir()
+
+
+def audits_for(paper: dict, log=print, kept: Path | None = None, used: set | None = None) -> dict:
     """Complete public snapshots, or a visible import state, of every registered audit. A
     repository's first audit is under the repository's name; a further one, such as an audit of
     another version of the paper, under `<repository>@<n>` (n = 2, 3, …). Each record names its
@@ -247,7 +320,11 @@ def audits_for(paper: dict, log=print) -> dict:
     `follow.publication`): the first descriptor read, which is the one a loaded audit was
     checked against. A loaded audit whose index has a semantic summary also has it (`semantic`,
     see `summary.read`), read from the index that load checked; one whose descriptor lists a map
-    of the formalisation has it (`map`, see `atlasmap.read`), checked against that audit."""
+    of the formalisation has it (`map`, see `atlasmap.read`), checked against that audit.
+    With `kept` (a directory), an audit's files other than its descriptor and index are taken
+    from what an earlier build read of the same publication (`Kept`), and what is read is kept;
+    a kept copy that fails MachineChecked's checks is dropped and the audit read afresh. The
+    publications used are added to `used`."""
     import atlasmap
     import follow
     import summary
@@ -262,17 +339,41 @@ def audits_for(paper: dict, log=print) -> dict:
                 else f
             descriptor = a["url"].rstrip("/") + "/audit.json"
             seen = {}
+            store = Kept(kept, a["url"]) if kept is not None else None
 
-            def reading(url, limit, descriptor=descriptor, seen=seen, audit=a["url"]):
+            def reading(url, limit, descriptor=descriptor, seen=seen, audit=a["url"],
+                        store=store):
+                if store and url != descriptor and url != seen.get("index_url"):
+                    raw = store.get(url, limit)
+                    if raw is not None:
+                        return raw
                 raw = fetch(url, limit)
                 if url == descriptor and "descriptor" not in seen:
                     seen["descriptor"] = raw
                     seen["index_url"] = summary.index_url(audit, raw)
+                    if store:
+                        try:
+                            store.open(follow.publication(json.loads(raw)))
+                        except ValueError:
+                            store.open(None)
                 elif url == seen.get("index_url"):
                     seen.setdefault("index", raw)
+                elif store and url != descriptor:
+                    store.put(url, raw)
                 return raw
             try:
-                rec = load_published_audit(paper, project, a, reading)
+                try:
+                    rec = load_published_audit(paper, project, a, reading)
+                except (ValueError, KeyError, TypeError) as e:
+                    if not store or not store.taken:
+                        raise
+                    # A kept copy that fails a check is dropped, and the audit read afresh.
+                    log(f"{paper['id']}: the kept copy of {a['url']} failed a check ({e}); "
+                        "reading it afresh")
+                    store.drop()
+                    store.taken = 0
+                    seen.clear()
+                    rec = load_published_audit(paper, project, a, reading)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 state = "unavailable" if isinstance(e, OSError) else "incompatible"
                 rec = {"state": state, "detail": str(e), "url": a["url"]}
@@ -289,9 +390,10 @@ def audits_for(paper: dict, log=print) -> dict:
                 if semantic["state"] != "loaded":
                     log(f"{paper['id']}: semantic summary {semantic['state']}: "
                         f"{semantic['detail']}")
-            # Nor does the map.
+            # Nor does the map; its documents are kept as the audit's other files are.
             mapped = atlasmap.read(seen.get("descriptor"), seen.get("index"), rec,
-                                   f["repository"], fetch) if rec["state"] == "loaded" else None
+                                   f["repository"], reading) if rec["state"] == "loaded" \
+                else None
             if mapped:
                 rec["map"] = mapped
                 if mapped["state"] != "loaded":
@@ -300,6 +402,13 @@ def audits_for(paper: dict, log=print) -> dict:
                 published = follow.publication(json.loads(seen["descriptor"]))
             except (KeyError, ValueError):
                 published = None
+            if store and store.dir is not None and rec["state"] == "loaded":
+                if used is not None:
+                    used.add(store.dir)
+                from urllib.parse import urlsplit
+                k = KEPT.setdefault(urlsplit(a["url"]).netloc.lower(), {"audits": 0, "files": 0})
+                k["files"] += store.taken
+                k["audits"] += 1 if store.taken and not store.fetched else 0
             out[key] = {**rec, "repository": f["repository"], "listing_version": a.get("version"),
                         **({"publication": published} if published else {})}
     return out
