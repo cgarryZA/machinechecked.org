@@ -11,9 +11,11 @@
 // published audit (a synthetic export of the toy paper, tests/fixtures/paper-audit/, joined by
 // the site's own build code), a paper whose audits export semantic summaries
 // (tests/fixtures/semantic-audit/: each summary in the Formalisations dialog as exported, and
-// each count's link to that audit's filtered Overview), and audits opened in the reader from
-// their data: the toy audit as this version exports it is the demo's; an export frozen from an
-// older version (tests/fixtures/) must keep opening.
+// each count's link to that audit's filtered Overview), audits with and without a map of their
+// formalisation (tests/fixtures/map-audit/: the Map view from /read/ and from a paper's page, its
+// code and data fetched only when it opens, every string of the map shown as text), and audits
+// opened in the reader from their data: the toy audit as this version exports it is the demo's;
+// an export frozen from an older version (tests/fixtures/) must keep opening.
 
 import { chromium } from "playwright";
 import http from "node:http";
@@ -208,6 +210,50 @@ const summarisedServer = http.createServer((req, res) => {
   fs.createReadStream(p).pipe(res);
 }).listen(0);
 const summarisedOrigin = `http://127.0.0.1:${summarisedServer.address().port}`;
+
+// Three papers, each with one audit from tests/fixtures/map-audit/ (see tests/test_audit_maps.py):
+// with a map, without one, and with a map that names another commit than its audit. Built by the
+// site's own code and served at the root of their own origin, with the reader at /read/; the
+// audits are served at their addresses (https://audit.example/toy-map/…) by the browser check.
+const mapFixtures = path.join(fixtures, "map-audit");
+const MAP_HOST = "https://audit.example/toy-map/";
+const mapped_site = fs.mkdtempSync(path.join(os.tmpdir(), "mc-site-maps-"));
+const mappedBuild = spawnSync(process.env.PYTHON || "python3", ["-c", `
+import sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[2]); sys.path.insert(0, sys.argv[3])
+import test_audit_maps as t
+t.browser_site(Path(sys.argv[1]), Path(sys.argv[4]), Path(tempfile.mkdtemp()))
+`, mapped_site, path.join(here, "..", "scripts"), here, path.join(site, "read")], { encoding: "utf8" });
+if (mappedBuild.status !== 0) throw new Error(mappedBuild.stderr);
+const mappedServer = http.createServer((req, res) => {
+  let p = path.join(mapped_site, decodeURIComponent(req.url.split("?")[0]));
+  if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, "index.html");
+  if (!p.startsWith(mapped_site) || !fs.existsSync(p)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" });
+  fs.createReadStream(p).pipe(res);
+}).listen(0);
+const mappedOrigin = `http://127.0.0.1:${mappedServer.address().port}`;
+const mapDescriptor = (name) => JSON.parse(fs.readFileSync(path.join(mapFixtures, name, "audit.json")));
+
+// Serves the map fixtures at their addresses, recording each request to the audits' host; `fail`
+// makes the map documents unreadable.
+async function serveMapAudits(pg, { fail = false } = {}) {
+  const seen = [];
+  await pg.route("https://paper.example/**", (r) => r.fulfill({ path: path.join(mapFixtures, "mapped", "data", "papers", "T.pdf"), contentType: "application/pdf" }));
+  await pg.route(`${MAP_HOST}**`, (r) => {
+    const rel = new URL(r.request().url()).pathname.slice("/toy-map/".length);
+    seen.push(rel);
+    const p = path.join(mapFixtures, rel);
+    if (fail && /atlas/.test(rel)) return r.fulfill({ status: 404 });
+    if (!p.startsWith(mapFixtures + path.sep) || !fs.existsSync(p)) return r.fulfill({ status: 404 });
+    return r.fulfill({ path: p, contentType: types[path.extname(p)] || "application/octet-stream",
+      headers: { "access-control-allow-origin": "*" } });
+  });
+  return seen;
+}
+const readerOf = (name) => `${mappedOrigin}/read/?audit=${encodeURIComponent(`${MAP_HOST}${name}/`)}`;
+const mapCode = (urls) => urls.filter((u) => /\/MapView-[\w-]+\.(js|css)$/.test(u));
 
 // The paper pages, from the data written beside each.
 const pages = fs.readdirSync(path.join(site, "papers"), { withFileTypes: true })
@@ -512,6 +558,110 @@ await check("each listed audit shows the semantic summary it exports, linked to 
   }
 });
 
+// The map of an audit's formalisation (#69), in the reader TOOL_VERSION pins.
+await check("an audit with a map opens it at /read/, its code and data fetched only then", async (pg) => {
+  const seen = await serveMapAudits(pg);
+  const requested = [];
+  pg.on("request", (r) => requested.push(r.url()));
+  const d = mapDescriptor("mapped");
+  await pg.goto(readerOf("mapped"));
+  await pg.waitForSelector("nav.toc li", { state: "attached" });
+  await pg.waitForLoadState("networkidle");
+  assert.deepEqual(mapCode(requested), []);
+  assert.ok(!seen.some((u) => /atlas/.test(u)), seen.join(" "));
+  const button = pg.locator("header a.aux", { hasText: /^Map$/ });
+  assert.equal(await button.count(), 1);
+  await button.click();
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+  assert.equal(new URL(pg.url()).hash, `#/r/${d.release}/map`);
+  // The drawing code comes from the site's reader, the map from the audit's own host.
+  assert.ok(mapCode(requested).length >= 1 && mapCode(requested).every((u) => u.startsWith(`${mappedOrigin}/read/assets/`)), requested.join(" "));
+  assert.ok(seen.includes("mapped/data/atlas.json"));
+  assert.ok(!requested.some((u) => /atlas/.test(u) && !u.startsWith(MAP_HOST)));
+  assert.match(await pg.locator("body").innerText(), /30 declarations · 42 dependencies/);
+});
+
+await check("every string of an audit's map is shown as text", async (pg) => {
+  await serveMapAudits(pg);
+  const d = mapDescriptor("mapped");
+  const atlas = JSON.parse(fs.readFileSync(path.join(mapFixtures, "mapped", "data", "atlas.json")));
+  const label = atlas.clusters.list.map((c) => c.label).find((l) => l.includes("<img"));
+  assert.ok(label, "the fixture has a cluster label holding HTML");
+  // The clusters' list, and a declaration whose docstring holds a script.
+  await pg.goto(`${readerOf("mapped")}#/r/${d.release}/map?decl=Toy.Ladder.rung`);
+  const card = pg.locator(".map-card");
+  await card.waitFor();
+  await card.getByText("<script>", { exact: false }).first().waitFor();
+  assert.match(await card.innerText(), /<script>document\.title = "doc ran"<\/script>/);
+  await pg.getByRole("button", { name: "Clusters" }).click();
+  await pg.locator("#pop-clusters").getByText(label, { exact: false }).first().waitFor();
+  // The label as table text too.
+  await pg.keyboard.press("Escape");
+  await pg.getByRole("button", { name: "Show as a table" }).click();
+  await pg.locator(".table-pane").getByText(label, { exact: false }).first().waitFor({ state: "attached" });
+  assert.equal(await pg.title(), "MachineChecked");
+  assert.equal(await pg.locator('img[src="x"], .map-card script, .table-pane script').count(), 0);
+});
+
+await check("an audit without a map shows no Map button and fetches no map", async (pg) => {
+  const seen = await serveMapAudits(pg);
+  const requested = [];
+  pg.on("request", (r) => requested.push(r.url()));
+  await pg.goto(readerOf("no-map"));
+  await pg.waitForSelector("nav.toc li", { state: "attached" });
+  assert.equal(await pg.locator("header a.aux", { hasText: /^Map$/ }).count(), 0);
+  // Its address says why there is none, as the audit's data does.
+  const index = JSON.parse(fs.readFileSync(path.join(mapFixtures, "no-map", "data", "index.json")));
+  await pg.goto(`${readerOf("no-map")}#/r/${index.release}/map`);
+  await pg.getByText(index.atlas_unavailable).waitFor();
+  assert.deepEqual(mapCode(requested), []);
+  assert.ok(!seen.some((u) => /atlas/.test(u)));
+});
+
+await check("a map that names another commit than its audit is not drawn, and the reader says why", async (pg) => {
+  const seen = await serveMapAudits(pg);
+  const d = mapDescriptor("other-commit");
+  await pg.goto(`${readerOf("other-commit")}#/r/${d.release}/map`);
+  const why = pg.locator('[role="alert"], [role="status"]').filter({ hasText: /another (project )?commit/i });
+  await why.first().waitFor();
+  assert.ok(seen.includes("other-commit/data/atlas.json"));
+  assert.equal(await pg.locator(".map-canvas, .table-pane").count(), 0);
+  // The rest of the audit keeps working.
+  await pg.locator("header a.aux", { hasText: /^Overview$/ }).click();
+  await pg.locator(".coverage").first().waitFor();
+});
+
+await check("a map the browser cannot load leaves the rest of the audit working", async (pg) => {
+  await serveMapAudits(pg, { fail: true });
+  const d = mapDescriptor("mapped");
+  await pg.goto(`${readerOf("mapped")}#/r/${d.release}/map`);
+  await pg.locator('[role="alert"]').first().waitFor();
+  assert.equal(await pg.locator(".map-canvas").count(), 0);
+  await pg.locator("header a.aux", { hasText: /^Overview$/ }).click();
+  await pg.locator(".coverage").first().waitFor();
+  await pg.locator("header a.aux", { hasText: /^Map$/ }).waitFor();
+});
+
+await check("a paper's page names its audit's map and opens it", async (pg) => {
+  await serveMapAudits(pg);
+  const d = mapDescriptor("mapped");
+  await pg.goto(`${mappedOrigin}/papers/toy-map/`);
+  const line = pg.locator(".wrap .map");
+  await line.waitFor({ state: "attached" });
+  const link = line.locator("a", { hasText: "Map: 30 declarations, 42 dependencies" });
+  assert.equal(await link.getAttribute("href"), `/read/?audit=${encodeURIComponent(`${MAP_HOST}mapped/`)}#/r/${d.release}/map`);
+  assert.equal(await line.locator("a[data-map-data]").getAttribute("href"), `${MAP_HOST}mapped/data/atlas.json`);
+  await pg.goto(new URL(await link.getAttribute("href"), mappedOrigin).href);
+  await pg.locator(".map-canvas, .table-pane").first().waitFor();
+  // The other papers: no line without a map, and why for the map that names another commit.
+  await pg.goto(`${mappedOrigin}/papers/toy-map-plain/`);
+  await pg.locator(".wrap").first().waitFor({ state: "attached" });
+  assert.equal(await pg.locator(".wrap .map").count(), 0);
+  assert.doesNotMatch(await pg.locator(".wrap").first().innerHTML(), /Map[: ]/);
+  await pg.goto(`${mappedOrigin}/papers/toy-map-other/`);
+  assert.match(await pg.locator(".wrap").first().innerHTML(), /Map incompatible: The map names another project commit than its audit\./);
+});
+
 const plain = pages.find((p) => !audited(p) && p.index.claims.length);
 await check(`a paper with no audit (${plain?.slug})`, async (pg) => {
   assert.ok(plain, "no listed paper without an audit has statements found in its PDF");
@@ -599,6 +749,8 @@ server.close();
 versionedServer.close();
 oneServer.close();
 summarisedServer.close();
+mappedServer.close();
+fs.rmSync(mapped_site, { recursive: true, force: true });
 fs.rmSync(versioned_site, { recursive: true, force: true });
 fs.rmSync(one_site, { recursive: true, force: true });
 fs.rmSync(summarised_site, { recursive: true, force: true });

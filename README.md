@@ -66,7 +66,10 @@ Browser tests cover project switching, a paper page with a published audit (stat
 exact places), a paper's versions (a page each, the drop-down between them, and each claim's link
 to what it became in the other version, at desktop and phone widths), each audit's semantic
 summary in the Formalisations dialog (as its export gives it, with each count opening that
-audit's filtered Overview), audit import errors, catalogue queries and filters,
+audit's filtered Overview), an audit's map (opened from `/read/` and from its paper's page, its
+code and data fetched only when the Map view opens, every string of it shown as text, no Map
+button without a map, a map naming another commit not drawn, and the rest of the audit working
+when the map cannot load), audit import errors, catalogue queries and filters,
 external search failures and cancellation, and responsive homepage previews.
 Synthetic fixtures exercise the current data contract; older data requests an audit rebuild.
 The map fixtures (`tests/fixtures/map-audit/`) are MachineChecked's own exports of a synthetic

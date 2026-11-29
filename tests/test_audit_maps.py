@@ -297,3 +297,26 @@ def test_the_sitemap_is_the_same_with_and_without_a_map(tmp_path, monkeypatch, s
         maps[name] = (tmp_path / name / "out" / "sitemap.xml").read_text()
     assert maps["with"] == maps["without"]
     assert "atlas" not in maps["with"] and "/map" not in maps["with"]
+
+
+# -- for the browser test ----------------------------------------------------------------------
+
+def browser_site(out: Path, reader_dir: Path, work: Path) -> None:
+    """The site `tests/site.test.mjs` opens: one paper per fixture audit (`curated:toy-map`
+    with the map, `curated:toy-map-plain` without, `curated:toy-map-other` whose map names
+    another commit), built by the site's own code from a snapshot, the audits read at their
+    addresses under `BASE` from the fixtures."""
+    roots = {MAPPED: FIXTURES / "mapped", NO_MAP: FIXTURES / "no-map",
+             OTHER: FIXTURES / "other-commit"}
+
+    def fetch(url, limit=100_000_000, headers=None):
+        for base, root in roots.items():
+            if url.startswith(base) and (root / url[len(base):]).is_file():
+                return (root / url[len(base):]).read_bytes()
+        raise OSError(f"offline: {url}")
+    claims.fetch, claims.alignment = fetch, lambda repo, commit: None
+    entries = [{**paper(url), "id": pid} for pid, url in (
+        ("curated:toy-map", MAPPED), ("curated:toy-map-plain", NO_MAP),
+        ("curated:toy-map-other", OTHER))]
+    prepare.prepare(registry(work, *entries), work / "snapshot", None, log=lambda m: None)
+    build.build(out, reader_dir, work / "snapshot")
