@@ -295,9 +295,13 @@ def html(rec: dict | None, reader: str, author: str | None = None) -> str:
             '</details></div>')
 
 
-def with_url(reader: str, release: str, libraries: list[str]) -> str:
-    """The reader on the audit's Map view with the maps of `libraries` shown beside it."""
-    return view_url(reader, release) + "?with=" + ",".join(quote(n, safe="") for n in libraries)
+def with_url(reader: str, release: str, libraries: list[dict]) -> str:
+    """The reader on the audit's Map view with the maps of `libraries` (neighbours) shown beside
+    it, each at the release of its map where the site knows it (`<library>@<release>`)."""
+    return view_url(reader, release) + "?with=" + ",".join(
+        quote(n["library"], safe="") + (f"@{quote(n['release'], safe='')}"
+                                        if isinstance(n.get("release"), str) else "")
+        for n in libraries)
 
 
 def builds_on(part: dict | None, reader: str, release: str, author: str | None) -> str:
@@ -334,7 +338,7 @@ def builds_on(part: dict | None, reader: str, release: str, author: str | None) 
         rows.append(f'<li data-neighbour="{e(nb["library"])}"><strong>{e(nb["library"])}</strong>: '
                     f'its map {where}{pinned}{uses}.{listed}</li>')
     whose = f"{e(author)}'s audit" if author else "the audit"
-    return (f'<p data-builds-on><a href="{e(with_url(reader, release, names))}">With what it '
+    return (f'<p data-builds-on><a href="{e(with_url(reader, release, nbs))}">With what it '
             f'builds on: {e(", ".join(names))}</a>.</p>'
             f'<ul class="neighbours">{"".join(rows)}</ul>'
             f'<p class="muted">The libraries {whose} names; each map is its own audit\'s, and '
@@ -357,6 +361,9 @@ def annotate(ps: list[dict]) -> list[list[tuple[dict, dict, dict]]]:
                     reg = maps.get(nb.get("atlas"))
                     if reg:
                         nb["registered"] = {**reg, "slug": papers.slug(reg["paper"])}
+                        # The release of the library's map, from that audit's checked map.
+                        nb["release"] = reg["release"]
+                        nb["sources"] = {"release": nb["atlas"] + "#release"}
     sets = related(ps)
     for group in sets:
         for _, _, a in group:
@@ -379,10 +386,10 @@ def collection(sets: list[list[tuple[dict, dict, dict]]]) -> str:
         for p, f, a in group:
             m, reader = a["map"], papers.reader_url(a["url"])
             part = m.get("outside") or {}
-            nbs = [nb["library"] for nb in part.get("neighbours") or []
+            nbs = [nb for nb in part.get("neighbours") or []
                    if part.get("state") == "loaded" and isinstance(nb.get("library"), str)]
             link = (f' · <a href="{e(with_url(reader, m["release"], nbs))}">with what it builds '
-                    f'on: {e(", ".join(nbs))}</a>' if nbs else "")
+                    f'on: {e(", ".join(n["library"] for n in nbs))}</a>' if nbs else "")
             parts.append(
                 f'<li data-map="{e(m["url"])}"><a href="/papers/{e(papers.slug(p["id"]))}/">'
                 f'<em>{e(p["title"])}</em></a>: {e(a.get("author") or "its author")}\'s audit of '

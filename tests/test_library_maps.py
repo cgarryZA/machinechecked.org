@@ -128,13 +128,17 @@ def test_a_paper_page_links_its_map_with_what_it_builds_on(served):
     [nb] = part["neighbours"]
     assert nb["library"] == "ToyBase" and nb["atlas"] == BASE_MAP and nb["declarations"] == 5
     shown = line(p)
-    view = (f'{papers.reader_url(LADDER)}#/r/{a["map"]["release"]}/map?with=ToyBase')
+    bm = b["formalisations"][0]["audits"][0]["map"]
+    # The library's map is a registered audit's: its release, with where it was read.
+    assert nb["release"] == bm["release"]
+    assert nb["sources"] == {"release": BASE_MAP + "#release"}
+    view = (f'{papers.reader_url(LADDER)}#/r/{a["map"]["release"]}/map'
+            f'?with=ToyBase@{bm["release"]}')
     assert f'<a href="{view}">With what it builds on: ToyBase</a>' in shown
     assert f'<a href="{BASE_MAP}" type="application/json">as this audit names it</a>' in shown
     assert f'built against commit <code>{nb["commit"][:12]}</code>' in shown
     assert "it uses 5 declarations of it" in shown
-    # The base library's map is a registered audit's: named with that audit's attribution.
-    bm = b["formalisations"][0]["audits"][0]["map"]
+    # Named with that audit's attribution.
     assert (f'Listed here: <a href="/papers/toy-base/">A Toy Base Library</a>, B. Author\'s audit '
             f'of <code>example/toy-base</code> at commit <code>{bm["commit"][:12]}</code>, '
             f'release <code>{bm["release"]}</code>.') in shown
@@ -224,7 +228,16 @@ def test_the_page_of_related_maps_exists_only_for_a_set(tmp_path, monkeypatch, s
     alone = tmp_path / "alone" / "out"
     assert not (alone / "maps").exists()
     assert "/maps/" not in (alone / "papers" / "toy-ladder" / "index.html").read_text()
-    assert "With what it builds on: ToyBase" in (alone / "papers" / "toy-ladder" / "index.html").read_text()
+    page = (alone / "papers" / "toy-ladder" / "index.html").read_text()
+    # Its library's map is no registered audit's here: its release is not known, nor written.
+    assert "?with=ToyBase\">With what it builds on: ToyBase" in page and "ToyBase@" not in page
+    index = json.loads((alone / "papers" / "toy-ladder" / "data" / "index.json").read_text())
+    [nb] = index["paper"]["formalisations"][0]["audits"][0]["map"]["outside"]["neighbours"]
+    assert "release" not in nb
+    written = json.loads((tmp_path / "set" / "out" / "papers" / "toy-ladder" / "data" /
+                          "index.json").read_text())
+    [nb] = written["paper"]["formalisations"][0]["audits"][0]["map"]["outside"]["neighbours"]
+    assert nb["release"] == json.loads((FIXTURES / "base" / "audit.json").read_text())["release"]
 
 
 def test_the_registry_today_has_no_set_of_related_maps():

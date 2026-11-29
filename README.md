@@ -34,7 +34,9 @@ A map may name the libraries its project builds on whose maps are published (its
 `data/atlas-outside.json`, `machinechecked/atlas-outside@1`, named by the map and by the audit's
 index). The site reads that part when it builds, checks that it is the one the map names and of
 the map's release, and under the map's line links "With what it builds on: …", which opens the
-reader on the audit's map with those libraries' maps beside it (`…/map?with=<library>`). Each
+reader on the audit's map with those libraries' maps beside it (`…/map?with=<library>@<release>`,
+where the library's map is a registered audit's and so its release is known; else
+`with=<library>`). Each
 library is listed as the audit names it: where its map is published, the commit this project was
 built against, how many of its declarations it uses, and, when its map is a registered audit's,
 that audit with its author, repository, commit and release. The site reads none of the

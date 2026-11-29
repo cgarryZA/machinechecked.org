@@ -853,7 +853,7 @@ await check("a paper's page names what its map builds on and fetches none of it"
   assert.deepEqual(seen.filter((u) => /atlas|toy-base/.test(u)), []);
   const line = pg.locator(".wrap [data-builds-on] a");
   const release = libJson("ladder", "audit.json").release;
-  assert.equal(await line.getAttribute("href"), `/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase`);
+  assert.equal(await line.getAttribute("href"), `/read/?audit=${encodeURIComponent(LADDER_HOST)}#/r/${release}/map?with=ToyBase@${later().release}`);
   assert.equal(await line.textContent(), "With what it builds on: ToyBase");
   const nb = await pg.locator('.wrap li[data-neighbour="ToyBase"]').textContent();
   assert.match(nb, new RegExp(`built against commit ${builtOn().slice(0, 12)}`));
