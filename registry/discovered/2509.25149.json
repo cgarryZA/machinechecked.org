@@ -61,7 +61,7 @@
  "formalisations": [
   {
    "repository": "lean-dojo/FloatLib",
-   "commit": "a91ab1bcbf7a2abe4a400e5d53489d5179146c61",
+   "commit": "fdbbf09499c5693bbbdb49c3d3e32ec414521a89",
    "stated_by": {
     "source": "formalization.yaml",
     "file": "formalization.yaml"
