@@ -42,6 +42,15 @@
     "file": "formalization.yaml"
    },
    "review_status": "self-assessed"
+  },
+  {
+   "repository": "nirajmallik143-hub/formal-quantum-computation",
+   "commit": "446ed8c768976213bc6ceb4c85797a09e9953e19",
+   "stated_by": {
+    "source": "formalization.yaml",
+    "file": "formalization.yaml"
+   },
+   "review_status": "self-assessed"
   }
  ]
 }
