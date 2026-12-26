@@ -15,7 +15,7 @@
  "formalisations": [
   {
    "repository": "teorth/pfr",
-   "commit": "eccd919605d9dd25c99bd6c7115b1f0f4c9b5531",
+   "commit": "79bcbdfb44809fefe22a9f9487793d5e588838ba",
    "stated_by": {
     "source": "formalization.yaml",
     "file": "formalization.yaml"
